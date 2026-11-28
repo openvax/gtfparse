@@ -1,2 +1,0 @@
-pyarrow>=18.0.0
-pandas>=3,<4

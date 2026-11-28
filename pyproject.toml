@@ -23,7 +23,11 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 readme = "README.md"
-dynamic = ["version", "dependencies"]
+dynamic = ["version"]
+dependencies = [
+    "pyarrow>=18.0.0",
+    "pandas>=3,<4",
+]
 
 [project.optional-dependencies]
 polars = ["polars>=0.20.31"]
@@ -40,7 +44,6 @@ dev = [
 
 [tool.setuptools.dynamic]
 version = {attr = "gtfparse.__version__"}
-dependencies = {file = ["requirements.txt"]}
 
 [tool.setuptools]
 packages = ["gtfparse"]
