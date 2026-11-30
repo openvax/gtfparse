@@ -374,8 +374,8 @@ def _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcript
 
 def _apply_column_conversions(result_df, column_converters, column_cast_types):
     """Apply user-supplied column converter functions and dtype casts."""
-    converters = column_converters or {}
-    cast_types = column_cast_types or {}
+    converters = {} if column_converters is None else column_converters
+    cast_types = {} if column_cast_types is None else column_cast_types
     if not converters and not cast_types:
         return result_df
 
@@ -430,15 +430,6 @@ def _project_usecols(result_df, usecols, flag_incomplete_transcripts):
                 requested.append(col)
     valid_columns = [c for c in requested if c in column_names]
     return result_df[valid_columns]
-
-
-def _convert_result_type(result_df, result_type):
-    """Convert the parsed DataFrame to the requested output representation."""
-    if result_type == "pandas":
-        return result_df
-    if result_type == "polars":
-        return require_polars().from_pandas(result_df)
-    return result_df.to_dict()
 
 
 def read_gtf(
@@ -591,7 +582,12 @@ def read_gtf(
     if usecols is not None:
         result_df = _project_usecols(result_df, usecols, flag_incomplete_transcripts)
 
-    result = _convert_result_type(result_df, result_type)
+    if result_type == "pandas":
+        result = result_df
+    elif result_type == "polars":
+        result = require_polars().from_pandas(result_df)
+    else:
+        result = result_df.to_dict()
     if progress_callback is not None:
         progress_callback("convert", len(result_df), len(result_df))
     return result

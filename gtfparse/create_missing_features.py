@@ -28,12 +28,12 @@ def _non_empty_unique(series):
     return series[mask].unique()
 
 
-def _handle_strict_violation(strict, msg, *, warn_msg=None, raise_on_best_effort=False):
+def _handle_strict_violation(strict, msg):
     """Apply the configured strictness policy for a missing-feature violation."""
-    if strict == "raise" or (raise_on_best_effort and strict == "best_effort"):
+    if strict == "raise":
         raise ValueError(msg)
     if strict == "warn":
-        logger.warning(warn_msg or msg)
+        logger.warning(msg)
 
 
 def _synthesize_feature_rows(
@@ -185,13 +185,17 @@ def create_missing_features(
     if hasattr(dataframe, "to_pandas"):
         dataframe = dataframe.to_pandas()
 
-    unique_keys = unique_keys or {}
-    extra_columns = extra_columns or {}
+    if unique_keys is None:
+        unique_keys = {}
+    if extra_columns is None:
+        extra_columns = {}
     extra_dataframes = []
 
     existing_features = set(dataframe["feature"])
     existing_columns = set(dataframe.columns)
-    required_map = required_attributes_per_feature or {}
+    required_map = (
+        {} if required_attributes_per_feature is None else required_attributes_per_feature
+    )
 
     for feature_name, groupby_key in unique_keys.items():
         if feature_name in existing_features:
@@ -202,8 +206,10 @@ def create_missing_features(
                 feature_name,
                 groupby_key,
             )
-            _handle_strict_violation(strict, msg, raise_on_best_effort=True)
-            continue
+            if strict == "warn":
+                logger.warning(msg)
+                continue
+            raise ValueError(msg)
 
         logger.info("Creating rows for missing feature '%s'", feature_name)
 
@@ -216,13 +222,10 @@ def create_missing_features(
                 missing_extra[0],
                 existing_columns,
             )
-            _handle_strict_violation(
-                strict,
-                msg,
-                warn_msg="Skipping synthesized '%s' rows: %s" % (feature_name, msg),
-                raise_on_best_effort=True,
-            )
-            continue
+            if strict == "warn":
+                logger.warning("Skipping synthesized '%s' rows: %s", feature_name, msg)
+                continue
+            raise ValueError(msg)
 
         required_attrs = sorted(required_map.get(feature_name, ()))
         missing_required_cols = [c for c in required_attrs if c not in existing_columns]

@@ -62,7 +62,7 @@ def write_gtf(
     """
     Write a DataFrame of genomic features back out to a GTF file.
 
-    This is the inverse of :func:`read_gtf`. A DataFrame produced by
+    This is the inverse of ``read_gtf``. A DataFrame produced by
     ``read_gtf`` (whether the attribute column was expanded into one column per
     key or left as a raw ``attribute`` string) can be written back out and
     re-read to recover an equivalent DataFrame.
