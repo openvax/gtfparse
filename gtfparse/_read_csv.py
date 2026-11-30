@@ -97,6 +97,7 @@ class _GtfReader(io.RawIOBase):
 
 
 def read_fixed_columns(source, features=None):
+    """Read the nine fixed GTF columns from a path or stream into a pandas DataFrame."""
     types = dict.fromkeys(CATEGORICAL_COLUMNS, pa.dictionary(pa.int32(), pa.string()))
     types.update(
         start=pa.int64(),

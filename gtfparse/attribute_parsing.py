@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Parse and expand GTF semicolon-delimited attribute fields into columns."""
+
 import logging
 import re
 from collections import OrderedDict

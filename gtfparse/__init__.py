@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Parse, inspect, synthesize, and write GTF genomic annotation tables."""
+
 from .attribute_parsing import expand_attribute_strings
 from .completeness import attach_transcript_completeness, transcript_completeness
 from .create_missing_features import create_missing_features
@@ -25,7 +27,7 @@ from .read_gtf import (
 )
 from .write_gtf import write_gtf
 
-__version__ = "3.3.1"
+__version__ = "3.3.2"
 
 __all__ = [
     "GENCODE_BIOTYPE_ALIASES",
