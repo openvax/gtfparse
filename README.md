@@ -2,6 +2,7 @@
 
 [![Tests](https://github.com/openvax/gtfparse/actions/workflows/tests.yml/badge.svg)](https://github.com/openvax/gtfparse/actions/workflows/tests.yml)
 [![Coverage Status](https://coveralls.io/repos/openvax/gtfparse/badge.svg?branch=master&service=github)](https://coveralls.io/github/openvax/gtfparse?branch=master)
+[![Documentation](https://github.com/openvax/gtfparse/actions/workflows/documentation.yml/badge.svg?branch=master)](https://openvax.github.io/gtfparse/)
 [![PyPI](https://img.shields.io/pypi/v/gtfparse.svg)](https://pypi.org/project/gtfparse/)
 
 gtfparse reads GTF (Gene Transfer Format) annotation files, such as those from
