@@ -1080,6 +1080,8 @@ their functions.</p>
 
     <div class="doc doc-contents first">
 
+        <p>Read and parse GTF genomic annotation files into DataFrames or dicts.</p>
+
 
 
 
@@ -1427,7 +1429,7 @@ values for each row (using empty strings for rows where the key didn't occur).</
 
 
 <a href="#gtfparse.read_gtf.read_gtf" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">read_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">expand_attribute_column</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">infer_biotype_column</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">column_converters</span><span class="o">=</span><span class="p">{},</span> <span class="n">column_cast_types</span><span class="o">=</span><span class="p">{},</span> <span class="n">usecols</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">result_type</span><span class="o">=</span><span class="s1">'pandas'</span><span class="p">,</span> <span class="n">attribute_aliases</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cast_version_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">flag_incomplete_transcripts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">read_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">expand_attribute_column</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">infer_biotype_column</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">column_converters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">column_cast_types</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">usecols</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">result_type</span><span class="o">=</span><span class="s1">'pandas'</span><span class="p">,</span> <span class="n">attribute_aliases</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cast_version_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">flag_incomplete_transcripts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -1473,7 +1475,7 @@ the gene_biotype or transcript_biotype.</p>
         <li class="doc-section-item field-body">
             <b><code>column_converters</code></b>
               (<code><span title="dict">dict</span></code>, default:
-                  <code>{}</code>
+                  <code>None</code>
 )
           –
           <div class="doc-md-description">
@@ -1485,7 +1487,7 @@ function.</p>
         <li class="doc-section-item field-body">
             <b><code>column_cast_types</code></b>
               (<code><span title="dict">dict</span></code>, default:
-                  <code>{}</code>
+                  <code>None</code>
 )
           –
           <div class="doc-md-description">
@@ -1616,6 +1618,8 @@ reporting completion of the failed stage. Default: no callback or UI.</p>
 
     <div class="doc doc-contents first">
 
+        <p>Serialize pandas or Polars feature DataFrames back to GTF files.</p>
+
 
 
 
@@ -1650,7 +1654,7 @@ reporting completion of the failed stage. Default: no callback or UI.</p>
     <div class="doc doc-contents ">
 
         <p>Write a DataFrame of genomic features back out to a GTF file.</p>
-<p>This is the inverse of :func:<code>read_gtf</code>. A DataFrame produced by
+<p>This is the inverse of <code>read_gtf</code>. A DataFrame produced by
 <code>read_gtf</code> (whether the attribute column was expanded into one column per
 key or left as a raw <code>attribute</code> string) can be written back out and
 re-read to recover an equivalent DataFrame.</p>
@@ -2056,6 +2060,8 @@ the attribute strings.</p>
 
     <div class="doc doc-contents first">
 
+        <p>Synthesize missing parent features (such as genes or transcripts) from child GTF rows.</p>
+
 
 
 
@@ -2084,7 +2090,7 @@ the attribute strings.</p>
 
 
 <a href="#gtfparse.create_missing_features.create_missing_features" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_missing_features</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">unique_keys</span><span class="o">=</span><span class="p">{},</span> <span class="n">extra_columns</span><span class="o">=</span><span class="p">{},</span> <span class="n">missing_value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="s1">'best_effort'</span><span class="p">,</span> <span class="n">required_attributes_per_feature</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_missing_features</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">unique_keys</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">extra_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">missing_value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="s1">'best_effort'</span><span class="p">,</span> <span class="n">required_attributes_per_feature</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -2109,7 +2115,7 @@ missing features.</p>
         <li class="doc-section-item field-body">
             <b><code>unique_keys</code></b>
               (<code><span title="dict">dict</span></code>, default:
-                  <code>{}</code>
+                  <code>None</code>
 )
           –
           <div class="doc-md-description">
@@ -2120,7 +2126,7 @@ act as a unique key for that feature. Example: {"gene": "gene_id"}</p>
         <li class="doc-section-item field-body">
             <b><code>extra_columns</code></b>
               (<code><span title="dict">dict</span></code>, default:
-                  <code>{}</code>
+                  <code>None</code>
 )
           –
           <div class="doc-md-description">
