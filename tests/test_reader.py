@@ -6,7 +6,13 @@ from io import BytesIO, StringIO
 import pandas as pd
 import pytest
 
-from gtfparse import ParsingError, parse_gtf, read_gtf, write_gtf
+from gtfparse import (
+    ParsingError,
+    parse_gtf,
+    parse_gtf_and_expand_attributes,
+    read_gtf,
+    write_gtf,
+)
 from gtfparse._read_csv import _GtfReader, _PrefixedReader
 
 GTF = 'NA\ttest\tgene\t1\t100\t.\t+\t.\tgene_id "G1"; note "café #1; ok";\n'
@@ -199,3 +205,21 @@ def test_writer_handles_multiple_batches_and_nullable_attributes(tmp_path):
     out = tmp_path / "out.gtf.gz"
     write_gtf(frame, out)
     pd.testing.assert_frame_equal(frame, read_gtf(out))
+
+
+def test_read_gtf_missing_path_and_string_restrict_and_source_biotype(tmp_path):
+    missing_path = str(tmp_path / "does_not_exist.gtf")
+    with pytest.raises(ValueError, match="GTF file does not exist"):
+        read_gtf(missing_path)
+
+    text = '1\tprotein_coding\texon\t1\t100\t.\t+\t.\tgene_id "G1"; transcript_id "T1";\n'
+    restricted = parse_gtf_and_expand_attributes(
+        StringIO(text),
+        restrict_attribute_columns="gene_id",
+    )
+    assert "gene_id" in restricted.columns
+    assert "transcript_id" not in restricted.columns
+
+    inferred = read_gtf(StringIO(text), infer_biotype_column=True)
+    assert inferred["gene_biotype"].tolist() == ["protein_coding"]
+    assert inferred["transcript_biotype"].tolist() == ["protein_coding"]

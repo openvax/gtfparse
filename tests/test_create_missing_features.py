@@ -353,3 +353,21 @@ def test_create_missing_features_strict_missing_columns_and_seqname(caplog):
         unique_keys={"transcript": "transcript_id"},
     )
     assert "transcript" in set(wrapped_result["feature"])
+
+
+def test_create_missing_features_skips_existing_and_empty_syntheses():
+    # Feature already present is left untouched
+    df_with_gene = parse_gtf_and_expand_attributes(StringIO(GENE_AND_EXONS_GTF))
+    unchanged = create_missing_features(
+        df_with_gene,
+        unique_keys={"gene": "gene_id"},
+    )
+    assert len(unchanged) == len(df_with_gene)
+
+    # All candidate groups missing required attribute -> no synthesized rows
+    skipped = create_missing_features(
+        df_with_gene,
+        unique_keys={"transcript": "transcript_id"},
+        required_attributes_per_feature={"transcript": {"exon_id"}},
+    )
+    assert "transcript" not in set(skipped["feature"])
