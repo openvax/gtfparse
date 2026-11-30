@@ -10,8 +10,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Synthesize missing parent features (such as genes or transcripts) from child GTF rows."""
+
 import logging
-from collections import OrderedDict
 
 import pandas as pd
 
@@ -27,10 +28,105 @@ def _non_empty_unique(series):
     return series[mask].unique()
 
 
+def _handle_strict_violation(strict, msg, *, warn_msg=None, raise_on_best_effort=False):
+    """Apply the configured strictness policy for a missing-feature violation."""
+    if strict == "raise" or (raise_on_best_effort and strict == "best_effort"):
+        raise ValueError(msg)
+    if strict == "warn":
+        logger.warning(warn_msg or msg)
+
+
+def _synthesize_feature_rows(
+    dataframe,
+    feature_name,
+    groupby_key,
+    feature_columns,
+    required_attrs,
+    missing_value,
+    strict,
+):
+    """Synthesize parent rows for a single missing feature across grouped child rows."""
+    # don't include rows where the groupby key was missing; the mask keeps
+    # the frame's own index, so filtered or re-sorted frames work (#104)
+    keys = dataframe[groupby_key]
+    has_key = keys.notna() & (keys != "")
+    row_groups = dataframe[has_key].groupby(groupby_key)
+
+    feature_values = {column_name: [] for column_name in dataframe}
+
+    for feature_id, group in row_groups:
+        problems = []
+
+        if required_attrs:
+            missing_in_group = [
+                attr for attr in required_attrs if len(_non_empty_unique(group[attr])) == 0
+            ]
+            if missing_in_group:
+                problems.append("missing required attribute(s) %s" % (missing_in_group,))
+
+        if strict != "best_effort":
+            unique_seqnames = _non_empty_unique(group["seqname"])
+            if len(unique_seqnames) != 1:
+                problems.append("inconsistent seqname values %r" % (list(unique_seqnames),))
+            unique_strands = _non_empty_unique(group["strand"])
+            if len(unique_strands) != 1:
+                problems.append("inconsistent strand values %r" % (list(unique_strands),))
+
+        inferred_extra = {}
+        for column_name in feature_columns:
+            if strict == "best_effort":
+                unique_values = group[column_name].dropna().unique()
+            else:
+                unique_values = _non_empty_unique(group[column_name])
+            if len(unique_values) == 1:
+                inferred_extra[column_name] = unique_values[0]
+            elif strict != "best_effort":
+                if len(unique_values) == 0:
+                    problems.append("missing extra column '%s'" % (column_name,))
+                else:
+                    problems.append(
+                        "ambiguous extra column '%s' values %r" % (column_name, list(unique_values))
+                    )
+
+        if problems:
+            msg = "Cannot faithfully synthesize %s '%s': %s" % (
+                feature_name,
+                feature_id,
+                "; ".join(problems),
+            )
+            _handle_strict_violation(strict, msg)
+            continue
+
+        # fill in the required columns by assuming that this feature
+        # is the union of all intervals of other features that were
+        # tagged with its unique ID (e.g. union of exons which had a
+        # particular gene_id).
+        row = dict.fromkeys(dataframe, missing_value)
+        row["feature"] = feature_name
+        row[groupby_key] = feature_id
+        # set the source to 'gtfparse' to indicate that we made this
+        # entry up from other data
+        row["source"] = "gtfparse"
+        row["start"] = group["start"].min()
+        row["end"] = group["end"].max()
+        # assume that seqname and strand are the same for all other
+        # entries in the GTF which shared this unique ID
+        row["seqname"] = group["seqname"].iat[0]
+        row["strand"] = group["strand"].iat[0]
+        row.update(inferred_extra)
+
+        for column_name in dataframe:
+            feature_values[column_name].append(row[column_name])
+
+    if not feature_values[groupby_key]:
+        return None
+    return pd.DataFrame(feature_values)
+
+
 def create_missing_features(
     dataframe,
-    unique_keys={},
-    extra_columns={},
+    unique_keys=None,
+    extra_columns=None,
     missing_value=None,
     *,
     strict="best_effort",
@@ -89,6 +185,8 @@ def create_missing_features(
     if hasattr(dataframe, "to_pandas"):
         dataframe = dataframe.to_pandas()
 
+    unique_keys = unique_keys or {}
+    extra_columns = extra_columns or {}
     extra_dataframes = []
 
     existing_features = set(dataframe["feature"])
@@ -104,10 +202,8 @@ def create_missing_features(
                 feature_name,
                 groupby_key,
             )
-            if strict == "warn":
-                logger.warning(msg)
-                continue
-            raise ValueError(msg)
+            _handle_strict_violation(strict, msg, raise_on_best_effort=True)
+            continue
 
         logger.info("Creating rows for missing feature '%s'", feature_name)
 
@@ -120,10 +216,13 @@ def create_missing_features(
                 missing_extra[0],
                 existing_columns,
             )
-            if strict == "warn":
-                logger.warning("Skipping synthesized '%s' rows: %s", feature_name, msg)
-                continue
-            raise ValueError(msg)
+            _handle_strict_violation(
+                strict,
+                msg,
+                warn_msg="Skipping synthesized '%s' rows: %s" % (feature_name, msg),
+                raise_on_best_effort=True,
+            )
+            continue
 
         required_attrs = sorted(required_map.get(feature_name, ()))
         missing_required_cols = [c for c in required_attrs if c not in existing_columns]
@@ -132,90 +231,20 @@ def create_missing_features(
                 "Cannot synthesize feature '%s': required attribute column(s) %s "
                 "do not exist in GTF" % (feature_name, missing_required_cols)
             )
-            if strict == "raise":
-                raise ValueError(msg)
-            if strict == "warn":
-                logger.warning(msg)
+            _handle_strict_violation(strict, msg)
             continue
 
-        # don't include rows where the groupby key was missing; the mask keeps
-        # the frame's own index, so filtered or re-sorted frames work (#104)
-        keys = dataframe[groupby_key]
-        has_key = keys.notna() & (keys != "")
-        row_groups = dataframe[has_key].groupby(groupby_key)
-
-        feature_values = OrderedDict([(column_name, []) for column_name in dataframe])
-
-        for feature_id, group in row_groups:
-            problems = []
-
-            if required_attrs:
-                missing_in_group = [
-                    attr for attr in required_attrs if len(_non_empty_unique(group[attr])) == 0
-                ]
-                if missing_in_group:
-                    problems.append("missing required attribute(s) %s" % (missing_in_group,))
-
-            if strict != "best_effort":
-                unique_seqnames = _non_empty_unique(group["seqname"])
-                if len(unique_seqnames) != 1:
-                    problems.append("inconsistent seqname values %r" % (list(unique_seqnames),))
-                unique_strands = _non_empty_unique(group["strand"])
-                if len(unique_strands) != 1:
-                    problems.append("inconsistent strand values %r" % (list(unique_strands),))
-
-            inferred_extra = {}
-            for column_name in feature_columns:
-                if strict == "best_effort":
-                    unique_values = group[column_name].dropna().unique()
-                else:
-                    unique_values = _non_empty_unique(group[column_name])
-                if len(unique_values) == 1:
-                    inferred_extra[column_name] = unique_values[0]
-                elif strict != "best_effort":
-                    if len(unique_values) == 0:
-                        problems.append("missing extra column '%s'" % (column_name,))
-                    else:
-                        problems.append(
-                            "ambiguous extra column '%s' values %r"
-                            % (column_name, list(unique_values))
-                        )
-
-            if problems:
-                msg = "Cannot faithfully synthesize %s '%s': %s" % (
-                    feature_name,
-                    feature_id,
-                    "; ".join(problems),
-                )
-                if strict == "raise":
-                    raise ValueError(msg)
-                if strict == "warn":
-                    logger.warning(msg)
-                continue
-
-            # fill in the required columns by assuming that this feature
-            # is the union of all intervals of other features that were
-            # tagged with its unique ID (e.g. union of exons which had a
-            # particular gene_id).
-            row = dict.fromkeys(dataframe, missing_value)
-            row["feature"] = feature_name
-            row[groupby_key] = feature_id
-            # set the source to 'gtfparse' to indicate that we made this
-            # entry up from other data
-            row["source"] = "gtfparse"
-            row["start"] = group["start"].min()
-            row["end"] = group["end"].max()
-            # assume that seqname and strand are the same for all other
-            # entries in the GTF which shared this unique ID
-            row["seqname"] = group["seqname"].iat[0]
-            row["strand"] = group["strand"].iat[0]
-            row.update(inferred_extra)
-
-            for column_name in dataframe:
-                feature_values[column_name].append(row[column_name])
-
-        if feature_values[groupby_key]:
-            extra_dataframes.append(pd.DataFrame(feature_values))
+        synthesized = _synthesize_feature_rows(
+            dataframe,
+            feature_name,
+            groupby_key,
+            feature_columns,
+            required_attrs,
+            missing_value,
+            strict,
+        )
+        if synthesized is not None:
+            extra_dataframes.append(synthesized)
     if not extra_dataframes:
         return dataframe.copy()
     return pd.concat([dataframe, *extra_dataframes], ignore_index=True)

@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Serialize pandas or Polars feature DataFrames back to GTF files."""
+
 import gzip
 import logging
 import sys

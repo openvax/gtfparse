@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Parse, inspect, synthesize, and write GTF genomic annotation tables."""
+
 from .attribute_parsing import expand_attribute_strings
 from .completeness import attach_transcript_completeness, transcript_completeness
 from .create_missing_features import create_missing_features

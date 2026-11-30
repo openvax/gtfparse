@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Read and parse GTF genomic annotation files into DataFrames or dicts."""
+
 import logging
 import warnings
 from os.path import exists
@@ -267,7 +269,7 @@ def parse_gtf_and_expand_attributes(
         split_attributes=False,
         progress_callback=progress_callback,
     )
-    if type(restrict_attribute_columns) is str:
+    if isinstance(restrict_attribute_columns, str):
         restrict_attribute_columns = {restrict_attribute_columns}
     elif restrict_attribute_columns:
         restrict_attribute_columns = set(restrict_attribute_columns)
@@ -355,12 +357,96 @@ def _cast_version_columns(result_df, version_columns=INTEGER_VERSION_COLUMNS):
     return result_df
 
 
+def _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcripts):
+    """Expand parse-time usecols to retain alias and completeness columns."""
+    if usecols is None:
+        return None
+    usecols_set = set(usecols)
+    expanded_usecols = set(usecols_set)
+    if attribute_aliases:
+        for alias, canonical in attribute_aliases.items():
+            if canonical in usecols_set:
+                expanded_usecols.add(alias)
+    if flag_incomplete_transcripts:
+        expanded_usecols.update({"feature", "transcript_id"})
+    return expanded_usecols if expanded_usecols != usecols_set else usecols
+
+
+def _apply_column_conversions(result_df, column_converters, column_cast_types):
+    """Apply user-supplied column converter functions and dtype casts."""
+    converters = column_converters or {}
+    cast_types = column_cast_types or {}
+    if not converters and not cast_types:
+        return result_df
+
+    def wrap_to_always_accept_none(f):
+        def wrapped_fn(x):
+            if x is None or x == "":
+                return None
+            return f(x)
+
+        return wrapped_fn
+
+    column_names = set(converters).union(cast_types)
+    for column_name in column_names:
+        if column_name in converters:
+            column_fn = wrap_to_always_accept_none(converters[column_name])
+            result_df[column_name] = result_df[column_name].apply(column_fn)
+
+        if column_name in cast_types:
+            column_type = cast_types[column_name]
+            result_df[column_name] = result_df[column_name].astype(column_type)
+    return result_df
+
+
+def _infer_biotype_from_source(result_df):
+    """Infer missing gene/transcript biotype columns from Ensembl source values."""
+    unique_source_values = set(result_df["source"])
+    if "protein_coding" in unique_source_values:
+        column_names = set(result_df.columns)
+        # Disambiguate between the two biotypes by checking if
+        # gene_biotype is already present in another column. If it is,
+        # the 2nd column is the transcript_biotype (otherwise, it's the
+        # gene_biotype)
+        if "gene_biotype" not in column_names:
+            logger.info("Using column 'source' to replace missing 'gene_biotype'")
+            result_df["gene_biotype"] = result_df["source"]
+        if "transcript_biotype" not in column_names:
+            logger.info("Using column 'source' to replace missing 'transcript_biotype'")
+            result_df["transcript_biotype"] = result_df["source"]
+    return result_df
+
+
+def _project_usecols(result_df, usecols, flag_incomplete_transcripts):
+    """Select requested usecols (plus completeness columns if enabled)."""
+    column_names = set(result_df.columns)
+    requested = list(usecols)
+    if flag_incomplete_transcripts:
+        for col in (
+            *(f"has_{feat.lower()}" for feat in DEFAULT_REQUIRED_CODING_FEATURES),
+            "transcript_complete",
+        ):
+            if col not in requested:
+                requested.append(col)
+    valid_columns = [c for c in requested if c in column_names]
+    return result_df[valid_columns]
+
+
+def _convert_result_type(result_df, result_type):
+    """Convert the parsed DataFrame to the requested output representation."""
+    if result_type == "pandas":
+        return result_df
+    if result_type == "polars":
+        return require_polars().from_pandas(result_df)
+    return result_df.to_dict()
+
+
 def read_gtf(
     filepath_or_buffer,
     expand_attribute_column=True,
     infer_biotype_column=False,
-    column_converters={},
-    column_cast_types={},
+    column_converters=None,
+    column_cast_types=None,
     usecols=None,
     features=None,
     result_type="pandas",
@@ -451,7 +537,7 @@ def read_gtf(
         require_polars()
     if flag_incomplete_transcripts and not expand_attribute_column:
         raise ValueError("flag_incomplete_transcripts=True requires expand_attribute_column=True")
-    if type(filepath_or_buffer) is str and not exists(filepath_or_buffer):
+    if isinstance(filepath_or_buffer, str) and not exists(filepath_or_buffer):
         raise ValueError("GTF file does not exist: %s" % filepath_or_buffer)
 
     # If usecols asks for a canonical column that's only present in the
@@ -459,17 +545,7 @@ def read_gtf(
     # also pull the alias through — otherwise it gets dropped at parse
     # time before _apply_attribute_aliases can see it. The end-of-function
     # usecols filter still narrows the result down to the canonical name.
-    parse_usecols = usecols
-    if usecols is not None:
-        usecols_set = set(usecols)
-        expanded_usecols = set(usecols_set)
-        if attribute_aliases:
-            for alias, canonical in attribute_aliases.items():
-                if canonical in usecols_set:
-                    expanded_usecols.add(alias)
-        if flag_incomplete_transcripts:
-            expanded_usecols.update({"feature", "transcript_id"})
-        parse_usecols = expanded_usecols if expanded_usecols != usecols_set else usecols
+    parse_usecols = _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcripts)
 
     if expand_attribute_column:
         result_df = parse_gtf_and_expand_attributes(
@@ -491,26 +567,7 @@ def read_gtf(
 
     if progress_callback is not None:
         progress_callback("convert", 0, None)
-    if column_converters or column_cast_types:
-
-        def wrap_to_always_accept_none(f):
-            def wrapped_fn(x):
-                if x is None or x == "":
-                    return None
-                else:
-                    return f(x)
-
-            return wrapped_fn
-
-        column_names = set(column_converters.keys()).union(column_cast_types.keys())
-        for column_name in column_names:
-            if column_name in column_converters:
-                column_fn = wrap_to_always_accept_none(column_converters[column_name])
-                result_df[column_name] = result_df[column_name].apply(column_fn)
-
-            if column_name in column_cast_types:
-                column_type = column_cast_types[column_name]
-                result_df[column_name] = result_df[column_name].astype(column_type)
+    result_df = _apply_column_conversions(result_df, column_converters, column_cast_types)
 
     # Rename alias attribute columns onto their canonical names. Done before
     # infer_biotype_column so an aliased gene_biotype/transcript_biotype is
@@ -526,42 +583,15 @@ def read_gtf(
     # are actually representing a biotype by checking for the most common
     # gene_biotype and transcript_biotype value 'protein_coding'
     if infer_biotype_column:
-        unique_source_values = set(result_df["source"])
-        if "protein_coding" in unique_source_values:
-            column_names = set(result_df.columns)
-            # Disambiguate between the two biotypes by checking if
-            # gene_biotype is already present in another column. If it is,
-            # the 2nd column is the transcript_biotype (otherwise, it's the
-            # gene_biotype)
-            if "gene_biotype" not in column_names:
-                logger.info("Using column 'source' to replace missing 'gene_biotype'")
-                result_df["gene_biotype"] = result_df["source"]
-            if "transcript_biotype" not in column_names:
-                logger.info("Using column 'source' to replace missing 'transcript_biotype'")
-                result_df["transcript_biotype"] = result_df["source"]
+        result_df = _infer_biotype_from_source(result_df)
 
     if flag_incomplete_transcripts:
         result_df = attach_transcript_completeness(result_df)
 
     if usecols is not None:
-        column_names = set(result_df.columns)
-        requested = list(usecols)
-        if flag_incomplete_transcripts:
-            for col in (
-                *(f"has_{feat.lower()}" for feat in DEFAULT_REQUIRED_CODING_FEATURES),
-                "transcript_complete",
-            ):
-                if col not in requested:
-                    requested.append(col)
-        valid_columns = [c for c in requested if c in column_names]
-        result_df = result_df[valid_columns]
+        result_df = _project_usecols(result_df, usecols, flag_incomplete_transcripts)
 
-    if result_type == "pandas":
-        result = result_df
-    elif result_type == "polars":
-        result = require_polars().from_pandas(result_df)
-    else:
-        result = result_df.to_dict()
+    result = _convert_result_type(result_df, result_type)
     if progress_callback is not None:
         progress_callback("convert", len(result_df), len(result_df))
     return result
