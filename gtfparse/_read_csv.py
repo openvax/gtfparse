@@ -1,16 +1,19 @@
 """Read GTF fixed columns without importing an optional dataframe library."""
 
 import gzip
+import importlib
 import io
 from contextlib import contextmanager
 from os import PathLike
+from typing import Any, cast
 
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
 from .columns import CATEGORICAL_COLUMNS, MISSING_VALUE, REQUIRED_COLUMNS
 from .parsing_error import ParsingError
+
+pc: Any = importlib.import_module("pyarrow.compute")
 
 
 class _PrefixedReader:
@@ -36,7 +39,7 @@ def _uncompressed(stream):
         prefix += extra
     prefixed = _PrefixedReader(stream, prefix)
     if prefix == b"\x1f\x8b":
-        with gzip.GzipFile(fileobj=prefixed) as uncompressed:
+        with gzip.GzipFile(fileobj=cast(Any, prefixed)) as uncompressed:
             yield uncompressed
     else:
         yield prefixed
