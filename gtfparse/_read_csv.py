@@ -10,10 +10,10 @@ from typing import Any, cast
 import pyarrow as pa
 import pyarrow.csv as pacsv
 
-pc: Any = importlib.import_module("pyarrow.compute")
-
 from .columns import CATEGORICAL_COLUMNS, MISSING_VALUE, REQUIRED_COLUMNS
 from .parsing_error import ParsingError
+
+pc: Any = importlib.import_module("pyarrow.compute")
 
 
 class _PrefixedReader:
