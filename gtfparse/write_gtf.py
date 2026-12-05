@@ -18,14 +18,11 @@ import sys
 from collections.abc import Iterable
 from itertools import repeat
 from pathlib import Path
-from typing import TYPE_CHECKING, Union
+from typing import Any, Union
 
 import pandas as pd
 
 from .columns import GTF_FIXED_COLUMNS, MISSING_VALUE, RAW_ATTRIBUTE_COLUMN
-
-if TYPE_CHECKING:
-    import polars
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +52,7 @@ def _lines(df):
 
 
 def write_gtf(
-    df: Union[pd.DataFrame, "polars.DataFrame"],
+    df: Union[pd.DataFrame, Any],
     path: Union[str, Path],
     header_lines: Iterable[str] | None = None,
 ) -> None:
