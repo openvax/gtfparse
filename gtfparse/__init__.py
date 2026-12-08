@@ -27,7 +27,7 @@ from .read_gtf import (
 )
 from .write_gtf import write_gtf
 
-__version__ = "3.3.3"
+__version__ = "3.3.4"
 
 __all__ = [
     "GENCODE_BIOTYPE_ALIASES",
