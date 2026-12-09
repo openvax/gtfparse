@@ -15,6 +15,7 @@ LEGACY_PATTERN = re.compile(r"""[^\s;]+[ \t]+(?:"[^"]*"|'[^']*'|[^;]+)""")
 
 def legacy_expand(rows, quote_char, missing_value, usecols):
     columns = OrderedDict()
+    absent = object()
     for i, row in enumerate(rows):
         pairs = LEGACY_PATTERN.findall(row) if isinstance(row, str) else row or ()
         for pair in pairs:
@@ -27,10 +28,13 @@ def legacy_expand(rows, quote_char, missing_value, usecols):
             if len(value) >= 2 and value[0] in ('"', quote_char) and value[-1] == value[0]:
                 value = value[1:-1]
             if name not in columns:
-                columns[name] = [missing_value] * len(rows)
+                columns[name] = [absent] * len(rows)
             previous = columns[name][i]
-            columns[name][i] = value if previous is missing_value else "%s,%s" % (previous, value)
-    return columns
+            columns[name][i] = value if previous is absent else "%s,%s" % (previous, value)
+    return {
+        name: [missing_value if x is absent else x for x in cells]
+        for name, cells in columns.items()
+    }
 
 
 @pytest.mark.parametrize("quote_char", ["'", '"', "~", ""])

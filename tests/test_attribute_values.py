@@ -78,3 +78,10 @@ def test_pre_split_attributes_keep_missing_and_repeated_values():
         "gene_id": ["G1", ""],
         "tag": ["first; value,second", ""],
     }
+
+
+def test_repeated_empty_values_and_absent_attributes():
+    raw = 'tag ""; tag "B"; tag "";'
+    rows = [raw, ['tag ""', 'tag ""'], None]
+    assert expand_attribute_strings(rows)["tag"] == [",B,", ",", ""]
+    assert read_gtf(StringIO(gtf_line(raw)))["tag"].tolist() == [",B,"]

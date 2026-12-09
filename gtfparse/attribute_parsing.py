@@ -83,6 +83,7 @@ def expand_attribute_strings(
                 for kv in kv_strings
                 if len(parts := kv.strip().split(None, 1)) == 2
             )
+        seen = set()
         for column_name, double_quoted, other in pairs:
             if usecols is not None and column_name not in usecols:
                 continue
@@ -100,13 +101,11 @@ def expand_attribute_strings(
             if column is None:
                 column = [missing_value] * n
                 extra_columns[column_name] = column
-                column[i] = value
-            elif column[i] is missing_value:
-                column[i] = value
-            else:
-                # Preserve repeated attributes and the missing-value identity
-                # convention, including repeated empty quoted values.
+            if column_name in seen:
                 column[i] = "%s,%s" % (column[i], value)
+            else:
+                column[i] = value
+                seen.add(column_name)
 
         if progress_callback is not None:
             completed = i + 1
