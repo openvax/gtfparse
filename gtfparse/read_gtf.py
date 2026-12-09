@@ -475,7 +475,7 @@ def read_gtf(
         Dictionary mapping column names to dtypes. Will cast columns to given
         pandas-compatible types.
 
-    usecols : list of str or None
+    usecols : iterable of str or None
         Restrict which columns are loaded to the give set. If None, then
         load all columns.
 
@@ -536,6 +536,8 @@ def read_gtf(
     # also pull the alias through — otherwise it gets dropped at parse
     # time before _apply_attribute_aliases can see it. The end-of-function
     # usecols filter still narrows the result down to the canonical name.
+    if usecols is not None:
+        usecols = [usecols] if isinstance(usecols, str) else list(usecols)
     parse_usecols = _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcripts)
 
     if expand_attribute_column:
