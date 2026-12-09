@@ -102,6 +102,41 @@ def test_read_gtf_flag_incomplete_transcripts():
     assert noncoding_rows["transcript_complete"].all()
 
 
+@pytest.mark.parametrize("features", [{"transcript"}, {"CDS"}, {"gene", "exon"}, set()])
+def test_feature_selection_preserves_transcript_flags(features):
+    columns = ["feature", "has_start_codon", "has_stop_codon", "transcript_complete"]
+    options = {"flag_incomplete_transcripts": True, "usecols": ["feature"]}
+    full = read_gtf(StringIO(MIXED_COMPLETENESS_GTF), **options)
+    expected = full.loc[full["feature"].isin(features), columns].reset_index(drop=True)
+    events = []
+    selected = read_gtf(
+        StringIO(MIXED_COMPLETENESS_GTF),
+        features=features,
+        progress_callback=lambda *event: events.append(event),
+        **options,
+    )
+    pd.testing.assert_frame_equal(selected, expected, check_categorical=False)
+    for stage in ("read", "attributes", "convert"):
+        assert [event for event in events if event[0] == stage][-1] == (
+            stage,
+            len(expected),
+            len(expected),
+        )
+
+
+def test_filtered_flags_with_aliased_transcript_ids_and_feature_converter():
+    source = MIXED_COMPLETENESS_GTF.replace("transcript_id", "tx").replace("\tCDS\t", "\tcoding\t")
+    options = {
+        "attribute_aliases": {"tx": "transcript_id"},
+        "column_converters": {"feature": lambda name: "CDS" if name == "coding" else name},
+        "flag_incomplete_transcripts": True,
+        "usecols": ["feature"],
+    }
+    selected = read_gtf(StringIO(source), features={"coding"}, **options)
+    assert selected["feature"].tolist() == ["CDS"] * 3
+    assert selected["transcript_complete"].tolist() == [True, False, False]
+
+
 def test_read_gtf_flag_incomplete_transcripts_with_usecols():
     flagged = read_gtf(
         StringIO(MIXED_COMPLETENESS_GTF),
