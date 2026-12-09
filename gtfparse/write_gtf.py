@@ -20,8 +20,6 @@ from itertools import repeat
 from pathlib import Path
 from typing import Any, Union
 
-import pandas as pd
-
 from .columns import GTF_FIXED_COLUMNS, MISSING_VALUE, RAW_ATTRIBUTE_COLUMN
 
 logger = logging.getLogger(__name__)
@@ -52,7 +50,7 @@ def _lines(df):
 
 
 def write_gtf(
-    df: Union[pd.DataFrame, Any],
+    df: Any,
     path: Union[str, Path],
     header_lines: Iterable[str] | None = None,
 ) -> None:
@@ -91,6 +89,8 @@ def write_gtf(
     quotes, tabs, or newlines; values containing those characters are outside
     its round-trip guarantees. Empty and missing attributes are both omitted.
     """
+    import pandas as pd
+
     if not isinstance(df, pd.DataFrame):
         polars = sys.modules.get("polars")
         if polars is None or not isinstance(df, polars.DataFrame):

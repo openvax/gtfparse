@@ -12,8 +12,6 @@
 
 """Compute and attach per-transcript coding feature completeness flags."""
 
-import pandas as pd
-
 DEFAULT_REQUIRED_CODING_FEATURES = ("start_codon", "stop_codon")
 
 
@@ -56,6 +54,8 @@ def transcript_completeness(
         ``has_<feature>`` for each feature in ``required_features``, and
         ``transcript_complete``.
     """
+    import pandas as pd
+
     if hasattr(dataframe, "to_pandas"):
         dataframe = dataframe.to_pandas()
 
@@ -137,6 +137,8 @@ def attach_transcript_completeness(
     pandas.DataFrame
         Copy of ``dataframe`` with the completeness columns attached.
     """
+    import pandas as pd
+
     if hasattr(dataframe, "to_pandas"):
         dataframe = dataframe.to_pandas()
 

@@ -11,6 +11,7 @@ their functions.
 | Read fixed fields without attribute expansion | `parse_gtf()` |
 | Parse and expand attribute strings | `parse_gtf_and_expand_attributes()` |
 | Deprecated compatibility wrapper (removal planned for 4.0): `parse_gtf()` plus a `convert` progress stage | `parse_gtf_pandas()` |
+| Iterate over one field’s ordered attribute pairs, including repeated keys | `iter_attribute_pairs()` |
 | Expand a collection of attribute strings | `expand_attribute_strings()` |
 | Synthesize missing parent rows explicitly | `create_missing_features()` |
 | Summarize required-feature completeness per transcript | `transcript_completeness()` |
@@ -25,6 +26,8 @@ their functions.
 ::: gtfparse.parse_gtf_and_expand_attributes
 
 ::: gtfparse.parse_gtf_pandas
+
+::: gtfparse.iter_attribute_pairs
 
 ::: gtfparse.expand_attribute_strings
 

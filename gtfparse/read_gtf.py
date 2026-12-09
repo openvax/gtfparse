@@ -16,11 +16,7 @@ import logging
 import warnings
 from os.path import exists
 
-import pandas as pd
-import pyarrow as pa
-
 from ._polars import require_polars
-from ._read_csv import read_fixed_columns
 from .attribute_parsing import ATTRIBUTE_PATTERN, expand_attribute_strings
 from .columns import REQUIRED_COLUMNS as REQUIRED_COLUMNS
 from .completeness import (
@@ -135,6 +131,8 @@ def parse_gtf(
     ParsingError
         If the input is empty or a line is malformed.
     """
+    from ._read_csv import read_fixed_columns
+
     if progress_callback is not None:
         progress_callback("read", 0, None)
     # Apply the normal filter before conversion so discarded null coordinates
@@ -204,6 +202,8 @@ _ATTRIBUTE_BATCH_SIZE = 250_000
 
 def _expand_attributes_as_arrow(attributes, usecols, progress_callback):
     """Keep temporary Python values bounded while retaining Arrow column chunks."""
+    import pyarrow as pa
+
     total = len(attributes)
     columns = {}
     string_type = pa.large_string()
@@ -263,6 +263,8 @@ def parse_gtf_and_expand_attributes(
     progress_callback : callable, optional
         Follows read_gtf's callback contract, emitting read and attributes stages.
     """
+    import pandas as pd
+
     df = parse_gtf(
         filepath_or_buffer=filepath_or_buffer,
         features=features,
@@ -348,6 +350,8 @@ def _cast_version_columns(result_df, version_columns=INTEGER_VERSION_COLUMNS):
     Cast known Ensembl *_version attribute columns from strings to
     pandas nullable Int64 in-place. Missing/empty values become pd.NA.
     """
+    import pandas as pd
+
     for column_name in version_columns:
         if column_name not in result_df.columns:
             continue

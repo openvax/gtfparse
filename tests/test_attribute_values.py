@@ -78,3 +78,35 @@ def test_pre_split_attributes_keep_missing_and_repeated_values():
         "gene_id": ["G1", ""],
         "tag": ["first; value,second", ""],
     }
+
+
+def test_iter_attribute_pairs_preserves_order_punctuation_and_empty_values():
+    from gtfparse import iter_attribute_pairs
+
+    pairs = iter_attribute_pairs('tag ""; note "one; two, three"; tag bare; tag "last"')
+    assert iter(pairs) is pairs
+    assert list(pairs) == [
+        ("tag", ""),
+        ("note", "one; two, three"),
+        ("tag", "bare"),
+        ("tag", "last"),
+    ]
+
+
+def test_attribute_only_import_keeps_table_libraries_unloaded():
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys\n"
+            "from gtfparse import iter_attribute_pairs\n"
+            "assert list(iter_attribute_pairs('tag one')) == [('tag', 'one')]\n"
+            "assert 'pandas' not in sys.modules and 'pyarrow' not in sys.modules\n"
+            "from gtfparse import read_gtf, write_gtf\n"
+            "assert callable(read_gtf) and callable(write_gtf)",
+        ],
+        check=True,
+    )
