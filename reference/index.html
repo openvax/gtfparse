@@ -598,6 +598,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#gtfparse.iter_attribute_pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iter_attribute_pairs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gtfparse.expand_attribute_strings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -925,6 +936,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#gtfparse.iter_attribute_pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iter_attribute_pairs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gtfparse.expand_attribute_strings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1047,6 +1069,10 @@ their functions.</p>
 <tr>
 <td>Deprecated compatibility wrapper (removal planned for 4.0): <code>parse_gtf()</code> plus a <code>convert</code> progress stage</td>
 <td><code>parse_gtf_pandas()</code></td>
+</tr>
+<tr>
+<td>Iterate over one field’s ordered attribute pairs, including repeated keys</td>
+<td><code>iter_attribute_pairs()</code></td>
 </tr>
 <tr>
 <td>Expand a collection of attribute strings</td>
@@ -1948,6 +1974,29 @@ while this function remains.</p>
           </div>
         </li>
     </ul>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="gtfparse.iter_attribute_pairs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">iter_attribute_pairs</span>
+
+
+<a href="#gtfparse.iter_attribute_pairs" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">iter_attribute_pairs</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">quote_char</span><span class="o">=</span><span class="s2">"'"</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Yield ordered (name, value) pairs from one GTF attribute field.</p>
+<p>Accept a raw field, a sequence of pre-split entries, or None. Preserve
+repeated names, empty quoted values, and punctuation inside quotes.
+Double quotes and the optional additional quote character are stripped.</p>
 
 
     </div>
