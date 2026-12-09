@@ -91,3 +91,15 @@ def test_identity_alias_preserves_column(caplog):
     frame = read_gtf(StringIO(gtf_line('gene_id "G";')), attribute_aliases={"gene_id": "gene_id"})
     assert frame["gene_id"].tolist() == ["G"]
     assert "dropping alias" not in caplog.text
+
+
+@pytest.mark.parametrize("aliases", [None, {"old_id": "gene_id"}])
+def test_usecols_accepts_one_shot_iterables(aliases):
+    name = "old_id" if aliases else "gene_id"
+    frame = read_gtf(
+        StringIO(gtf_line(f'{name} "G";')),
+        usecols=iter(["gene_id", "feature"]),
+        attribute_aliases=aliases,
+    )
+    assert frame.to_dict("list") == {"gene_id": ["G"], "feature": ["gene"]}
+    assert list(frame) == ["gene_id", "feature"]
