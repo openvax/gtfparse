@@ -99,8 +99,8 @@ class _GtfReader(io.RawIOBase):
         return result
 
 
-def read_fixed_columns(source, features=None):
-    """Read the nine fixed GTF columns from a path or stream into a pandas DataFrame."""
+def read_fixed_table(source):
+    """Read the nine fixed GTF columns once, before selecting output features."""
     types = dict.fromkeys(CATEGORICAL_COLUMNS, pa.dictionary(pa.int32(), pa.string()))
     types.update(
         start=pa.int64(),
@@ -123,8 +123,18 @@ def read_fixed_columns(source, features=None):
         raise ParsingError("Invalid or empty GTF input: %s" % error) from error
     if table["seqname"].null_count:
         table = table.filter(pc.is_valid(table["seqname"]))
+    return table.set_column(7, "frame", pc.fill_null(table["frame"], 0))
+
+
+def feature_mask(table, features):
+    """Select rows using the original GTF feature labels."""
+    values = pa.array(sorted(set(features)), type=pa.string())
+    return pc.is_in(table["feature"], value_set=values)
+
+
+def read_fixed_columns(source, features=None):
+    """Read the requested features into a pandas DataFrame."""
+    table = read_fixed_table(source)
     if features is not None:
-        values = pa.array(sorted(set(features)), type=pa.string())
-        table = table.filter(pc.is_in(table["feature"], value_set=values))
-    table = table.set_column(7, "frame", pc.fill_null(table["frame"], 0))
+        table = table.filter(feature_mask(table, features))
     return table.to_pandas()

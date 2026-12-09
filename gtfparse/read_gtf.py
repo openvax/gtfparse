@@ -20,7 +20,7 @@ import pandas as pd
 import pyarrow as pa
 
 from ._polars import require_polars
-from ._read_csv import read_fixed_columns
+from ._read_csv import feature_mask, read_fixed_columns, read_fixed_table
 from .attribute_parsing import ATTRIBUTE_PATTERN, expand_attribute_strings
 from .columns import REQUIRED_COLUMNS as REQUIRED_COLUMNS
 from .completeness import (
@@ -269,6 +269,10 @@ def parse_gtf_and_expand_attributes(
         split_attributes=False,
         progress_callback=progress_callback,
     )
+    return _expand_attributes(df, restrict_attribute_columns, progress_callback)
+
+
+def _expand_attributes(df, restrict_attribute_columns, progress_callback=None):
     if isinstance(restrict_attribute_columns, str):
         restrict_attribute_columns = {restrict_attribute_columns}
     elif restrict_attribute_columns:
@@ -362,13 +366,14 @@ def _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcript
     if usecols is None:
         return None
     usecols_set = set(usecols)
-    expanded_usecols = set(usecols_set)
+    requested = (
+        usecols_set | {"feature", "transcript_id"} if flag_incomplete_transcripts else usecols_set
+    )
+    expanded_usecols = requested.copy()
     if attribute_aliases:
         for alias, canonical in attribute_aliases.items():
-            if canonical in usecols_set:
+            if canonical in requested:
                 expanded_usecols.add(alias)
-    if flag_incomplete_transcripts:
-        expanded_usecols.update({"feature", "transcript_id"})
     return expanded_usecols if expanded_usecols != usecols_set else usecols
 
 
@@ -417,19 +422,41 @@ def _infer_biotype_from_source(result_df):
     return result_df
 
 
+_COMPLETENESS_COLUMNS = (
+    *(f"has_{feat.lower()}" for feat in DEFAULT_REQUIRED_CODING_FEATURES),
+    "transcript_complete",
+)
+
+
 def _project_usecols(result_df, usecols, flag_incomplete_transcripts):
     """Select requested usecols (plus completeness columns if enabled)."""
     column_names = set(result_df.columns)
     requested = list(usecols)
     if flag_incomplete_transcripts:
-        for col in (
-            *(f"has_{feat.lower()}" for feat in DEFAULT_REQUIRED_CODING_FEATURES),
-            "transcript_complete",
-        ):
+        for col in _COMPLETENESS_COLUMNS:
             if col not in requested:
                 requested.append(col)
     valid_columns = [c for c in requested if c in column_names]
     return result_df[valid_columns]
+
+
+def _filtered_transcript_flags(
+    table, keep, attribute_aliases, column_converters, column_cast_types
+):
+    # Compute flags in input row order, using only the columns that determine
+    # transcript identity and feature type. Project by the original row mask
+    # so converters or aliases cannot change which flags belong to a row.
+    columns = _expand_parse_usecols(["feature", "transcript_id"], attribute_aliases, True)
+    fixed = [name for name in table.column_names if name == "attribute" or name in columns]
+    evidence = _expand_attributes(table.select(fixed).to_pandas(), columns)
+    evidence = _apply_column_conversions(
+        evidence,
+        {k: v for k, v in (column_converters or {}).items() if k in evidence},
+        {k: v for k, v in (column_cast_types or {}).items() if k in evidence},
+    )
+    evidence = _apply_attribute_aliases(evidence, attribute_aliases)
+    annotated = attach_transcript_completeness(evidence)
+    return annotated.loc[keep.to_numpy(), list(_COMPLETENESS_COLUMNS)].reset_index(drop=True)
 
 
 def read_gtf(
@@ -508,7 +535,8 @@ def read_gtf(
         ``transcript_complete``. A transcript with ``CDS`` rows is complete
         when both ``start_codon`` and ``stop_codon`` rows are present;
         non-coding transcripts (without ``CDS``) are marked complete; rows
-        without a ``transcript_id`` receive ``pd.NA``. Requires
+        without a ``transcript_id`` receive ``pd.NA``. Selecting output rows
+        with ``features`` preserves the flags derived from the input GTF. Requires
         ``expand_attribute_column=True``. Defaults to False.
 
     progress_callback : callable, optional
@@ -540,7 +568,22 @@ def read_gtf(
         usecols = [usecols] if isinstance(usecols, str) else list(usecols)
     parse_usecols = _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcripts)
 
-    if expand_attribute_column:
+    filtered_flags = None
+    if flag_incomplete_transcripts and features is not None:
+        if progress_callback is not None:
+            progress_callback("read", 0, None)
+        table = read_fixed_table(filepath_or_buffer)
+        keep = feature_mask(table, features)
+        selected = table.filter(keep).to_pandas()
+        if progress_callback is not None:
+            progress_callback("read", len(selected), len(selected))
+        result_df = _expand_attributes(selected, parse_usecols, progress_callback)
+        if 0 < len(selected) < len(table):
+            filtered_flags = _filtered_transcript_flags(
+                table, keep, attribute_aliases, column_converters, column_cast_types
+            )
+        del table
+    elif expand_attribute_column:
         result_df = parse_gtf_and_expand_attributes(
             filepath_or_buffer,
             restrict_attribute_columns=parse_usecols,
@@ -578,7 +621,9 @@ def read_gtf(
     if infer_biotype_column:
         result_df = _infer_biotype_from_source(result_df)
 
-    if flag_incomplete_transcripts:
+    if filtered_flags is not None:
+        result_df[filtered_flags.columns] = filtered_flags
+    elif flag_incomplete_transcripts:
         result_df = attach_transcript_completeness(result_df)
 
     if usecols is not None:
