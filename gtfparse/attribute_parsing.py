@@ -27,6 +27,41 @@ ATTRIBUTE_PATTERN = r"""[^\s;]+[ \t]+(?:"[^"]*"|'[^']*'|[^;]+)"""
 _ATTRIBUTE_PAIRS = re.compile(r"""([^\s;]+)[ \t]+(?:"([^"]*)"|('[^']*'|[^;]+))""")
 
 
+def _attribute_tokens(field):
+    if isinstance(field, str):
+        return _ATTRIBUTE_PAIRS.findall(field)
+    if field is None:
+        return ()
+    # Already separated pairs retain their permissive split behavior.
+    return (
+        (parts[0], "", parts[1])
+        for token in field
+        if len(parts := token.strip().split(None, 1)) == 2
+    )
+
+
+def _unquote_other(other, quote_char):
+    value = other.strip()
+    if not value:
+        return None
+    if len(value) >= 2 and value[0] in ('"', quote_char) and value[-1] == value[0]:
+        return value[1:-1]
+    return value
+
+
+def iter_attribute_pairs(field, quote_char="'"):
+    """Yield ordered (name, value) pairs from one GTF attribute field.
+
+    Accept a raw field, a sequence of pre-split entries, or None. Preserve
+    repeated names, empty quoted values, and punctuation inside quotes.
+    Double quotes and the optional additional quote character are stripped.
+    """
+    for name, double_quoted, other in _attribute_tokens(field):
+        value = _unquote_other(other, quote_char) if other else double_quoted
+        if value is not None:
+            yield name, value
+
+
 def expand_attribute_strings(
     attribute_strings, quote_char="'", missing_value="", usecols=None, *, progress_callback=None
 ):
@@ -72,29 +107,12 @@ def expand_attribute_strings(
         progress_callback("attributes", 0, n)
 
     for i, kv_strings in enumerate(attribute_strings):
-        if isinstance(kv_strings, str):
-            pairs = _ATTRIBUTE_PAIRS.findall(kv_strings)
-        elif kv_strings is None:
-            pairs = ()
-        else:
-            # Already separated pairs retain their permissive split behavior.
-            pairs = (
-                (parts[0], "", parts[1])
-                for kv in kv_strings
-                if len(parts := kv.strip().split(None, 1)) == 2
-            )
-        for column_name, double_quoted, other in pairs:
+        for column_name, double_quoted, other in _attribute_tokens(kv_strings):
             if usecols is not None and column_name not in usecols:
                 continue
-
-            if other:
-                value = other.strip()
-                if not value:
-                    continue
-                if len(value) >= 2 and value[0] in ('"', quote_char) and value[-1] == value[0]:
-                    value = value[1:-1]
-            else:
-                value = double_quoted
+            value = _unquote_other(other, quote_char) if other else double_quoted
+            if value is None:
+                continue
 
             column = extra_columns.get(column_name)
             if column is None:

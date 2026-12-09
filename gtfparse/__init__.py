@@ -12,7 +12,7 @@
 
 """Parse, inspect, synthesize, and write GTF genomic annotation tables."""
 
-from .attribute_parsing import expand_attribute_strings
+from .attribute_parsing import expand_attribute_strings, iter_attribute_pairs
 from .completeness import attach_transcript_completeness, transcript_completeness
 from .create_missing_features import create_missing_features
 from .parsing_error import ParsingError
@@ -27,7 +27,7 @@ from .read_gtf import (
 )
 from .write_gtf import write_gtf
 
-__version__ = "3.3.4"
+__version__ = "3.4.0"
 
 __all__ = [
     "GENCODE_BIOTYPE_ALIASES",
@@ -38,6 +38,7 @@ __all__ = [
     "attach_transcript_completeness",
     "create_missing_features",
     "expand_attribute_strings",
+    "iter_attribute_pairs",
     "parse_gtf",
     "parse_gtf_and_expand_attributes",
     "parse_gtf_pandas",

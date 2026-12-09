@@ -78,3 +78,16 @@ def test_pre_split_attributes_keep_missing_and_repeated_values():
         "gene_id": ["G1", ""],
         "tag": ["first; value,second", ""],
     }
+
+
+def test_iter_attribute_pairs_preserves_order_punctuation_and_empty_values():
+    from gtfparse import iter_attribute_pairs
+
+    pairs = iter_attribute_pairs('tag ""; note "one; two, three"; tag bare; tag "last"')
+    assert iter(pairs) is pairs
+    assert list(pairs) == [
+        ("tag", ""),
+        ("note", "one; two, three"),
+        ("tag", "bare"),
+        ("tag", "last"),
+    ]
