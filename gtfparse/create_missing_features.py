@@ -14,8 +14,6 @@
 
 import logging
 
-import pandas as pd
-
 logger = logging.getLogger(__name__)
 
 
@@ -48,6 +46,8 @@ def _synthesize_feature_rows(
     """Synthesize parent rows for a single missing feature across grouped child rows."""
     # don't include rows where the groupby key was missing; the mask keeps
     # the frame's own index, so filtered or re-sorted frames work (#104)
+    import pandas as pd
+
     keys = dataframe[groupby_key]
     has_key = keys.notna() & (keys != "")
     row_groups = dataframe[has_key].groupby(groupby_key)
@@ -179,6 +179,8 @@ def create_missing_features(
         Original rows (converted to pandas if necessary) together with the
         extra rows created for missing features.
     """
+    import pandas as pd
+
     if strict not in VALID_STRICT_MODES:
         raise ValueError("strict must be one of %r, got %r" % (VALID_STRICT_MODES, strict))
 
