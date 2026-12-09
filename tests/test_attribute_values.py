@@ -85,3 +85,9 @@ def test_repeated_empty_values_and_absent_attributes():
     rows = [raw, ['tag ""', 'tag ""'], None]
     assert expand_attribute_strings(rows)["tag"] == [",B,", ",", ""]
     assert read_gtf(StringIO(gtf_line(raw)))["tag"].tolist() == [",B,"]
+
+
+def test_identity_alias_preserves_column(caplog):
+    frame = read_gtf(StringIO(gtf_line('gene_id "G";')), attribute_aliases={"gene_id": "gene_id"})
+    assert frame["gene_id"].tolist() == ["G"]
+    assert "dropping alias" not in caplog.text

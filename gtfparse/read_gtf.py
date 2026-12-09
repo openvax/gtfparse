@@ -319,7 +319,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     rename_map = {}
     drop_aliases = []
     for alias, canonical in attribute_aliases.items():
-        if alias not in columns_present:
+        if alias == canonical or alias not in columns_present:
             continue
         if canonical in columns_present:
             logger.warning(
