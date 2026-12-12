@@ -7,7 +7,7 @@ from io import StringIO
 
 import pytest
 
-from gtfparse import expand_attribute_strings, read_gtf
+from gtfparse import ParsingError, expand_attribute_strings, read_gtf
 
 # Freeze the pre-optimization tokenization independently of the captured regex.
 LEGACY_PATTERN = re.compile(r"""[^\s;]+[ \t]+(?:"[^"]*"|'[^']*'|[^;]+)""")
@@ -60,26 +60,31 @@ def test_optimized_expansion_matches_legacy_grammar(quote_char, missing_value, u
     assert actual == expected
 
 
-def test_expanded_attribute_collisions_preserve_position_and_missing_values():
+@pytest.mark.parametrize("storage", ["python", "pyarrow"])
+@pytest.mark.parametrize(
+    "name", ["seqname", "source", "feature", "start", "end", "score", "strand", "frame"]
+)
+def test_expanded_attributes_cannot_replace_fixed_columns(storage, name):
+    import pandas as pd
+
     text = (
-        '1\ttest\tgene\t1\t10\t.\t+\t.\tgene_id "G1"; start "7"; note "a";\n'
-        '1\ttest\tgene\t11\t20\t.\t+\t.\tgene_id "G2"; note "b";\n'
+        f'1\ttest\tgene\t1\t10\t.\t+\t.\tgene_id "G1"; {name} "99";\n'
+        '1\ttest\tgene\t11\t20\t.\t+\t.\tgene_id "G2";\n'
     )
-    frame = read_gtf(StringIO(text))
-    assert list(frame) == [
-        "seqname",
-        "source",
-        "feature",
-        "start",
-        "end",
-        "score",
-        "strand",
-        "frame",
-        "gene_id",
-        "note",
-    ]
-    assert frame["start"].tolist() == ["7", ""]
-    assert frame["note"].tolist() == ["a", "b"]
+    with pd.option_context("mode.string_storage", storage):
+        with pytest.raises(ParsingError, match=rf"{name}.*expand_attribute_column=False"):
+            read_gtf(StringIO(text))
+        raw = read_gtf(StringIO(text), expand_attribute_column=False)
+        assert raw["start"].tolist() == [1, 11]
+        assert raw["source"].tolist() == ["test", "test"]
+        assert f'{name} "99"' in raw["attribute"].iloc[0]
+
+
+@pytest.mark.parametrize("aliases", [{"start": "alias"}, {"gene_id": "start"}])
+def test_attribute_aliases_cannot_change_fixed_columns(aliases):
+    text = '1\ttest\tgene\t1\t10\t.\t+\t.\tgene_id "G1";\n'
+    with pytest.raises(ValueError, match="fixed"):
+        read_gtf(StringIO(text), attribute_aliases=aliases)
 
 
 @pytest.mark.parametrize("storage", ["python", "pyarrow"])
@@ -98,9 +103,7 @@ def test_expanded_columns_follow_pandas_string_configuration(storage):
 
 
 @pytest.mark.parametrize("storage", ["python", "pyarrow"])
-def test_batched_expansion_preserves_late_columns_gaps_collisions_and_progress(
-    storage, monkeypatch
-):
+def test_batched_expansion_preserves_late_columns_gaps_and_progress(storage, monkeypatch):
     import importlib
 
     import pandas as pd
@@ -109,18 +112,18 @@ def test_batched_expansion_preserves_late_columns_gaps_collisions_and_progress(
     monkeypatch.setattr(reader, "_ATTRIBUTE_BATCH_SIZE", 10_000)
     attrs = ['gene_id "G1"; tag "first"; tag "second";'] * 10_000
     attrs += ['gene_id "G2"; note "middle; value";'] * 10_000
-    attrs += ['gene_id "G3"; start "42"; late "last";'] * 3
+    attrs += ['gene_id "G3"; offset "42"; late "last";'] * 3
     text = "".join("1\ttest\tgene\t1\t100\t.\t+\t.\t%s\n" % a for a in attrs)
     events = []
     # pandas 3 infers strings, so string_storage selects the backend.
     with pd.option_context("mode.string_storage", storage):
         frame = read_gtf(StringIO(text), progress_callback=lambda *event: events.append(event))
-    assert list(frame)[-4:] == ["gene_id", "tag", "note", "late"]
+    assert list(frame)[-5:] == ["gene_id", "tag", "note", "offset", "late"]
     assert list(frame).index("start") == 3
     assert frame["tag"].tolist() == ["first,second"] * 10_000 + [""] * 10_003
     assert frame["note"].tolist() == [""] * 10_000 + ["middle; value"] * 10_000 + [""] * 3
     assert frame["late"].tolist() == [""] * 20_000 + ["last"] * 3
-    assert frame["start"].tolist() == [""] * 20_000 + ["42"] * 3
+    assert frame["offset"].tolist() == [""] * 20_000 + ["42"] * 3
     assert [e for e in events if e[0] == "attributes"] == [
         ("attributes", 0, 20_003),
         ("attributes", 10_000, 20_003),
