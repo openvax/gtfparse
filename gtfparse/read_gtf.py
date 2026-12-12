@@ -18,11 +18,13 @@ from os.path import exists
 
 from ._polars import require_polars
 from .attribute_parsing import ATTRIBUTE_PATTERN, expand_attribute_strings
+from .columns import GTF_FIXED_COLUMNS
 from .columns import REQUIRED_COLUMNS as REQUIRED_COLUMNS
 from .completeness import (
     DEFAULT_REQUIRED_CODING_FEATURES,
     attach_transcript_completeness,
 )
+from .parsing_error import ParsingError
 
 logger = logging.getLogger(__name__)
 
@@ -250,6 +252,8 @@ def parse_gtf_and_expand_attributes(
     'attribute' column with one column per distinct key, with a list of
     values for each row (using empty strings for rows where the key didn't occur).
 
+    An attribute that would replace a fixed GTF column raises ParsingError.
+
     Parameters
     ----------
     filepath_or_buffer : str or buffer object
@@ -290,8 +294,12 @@ def parse_gtf_and_expand_attributes(
         )
     # Release raw strings before assembling the final pandas columns.
     del attributes
-    # Assigning a colliding attribute replaces its fixed column, matching the
-    # previous reader, while preserving the fixed columns' original positions.
+    collisions = sorted(set(expanded).intersection(df.columns))
+    if collisions:
+        raise ParsingError(
+            f"Attributes conflict with fixed GTF columns {', '.join(collisions)}. "
+            "Use read_gtf(..., expand_attribute_column=False) to preserve the raw attributes."
+        )
     for name in list(expanded):
         values = expanded.pop(name)
         if arrow_strings:
@@ -323,6 +331,10 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     for alias, canonical in attribute_aliases.items():
         if alias not in columns_present:
             continue
+        if alias in GTF_FIXED_COLUMNS or canonical in GTF_FIXED_COLUMNS:
+            raise ValueError(
+                f"Attribute alias {alias!r} -> {canonical!r} involves a fixed GTF column"
+            )
         if canonical in columns_present:
             logger.warning(
                 "Both alias column '%s' and canonical column '%s' are present; "
@@ -464,6 +476,8 @@ def read_gtf(
         Replace strings of semi-colon separated key-value values in the
         'attribute' column with one column per distinct key, with a list of
         values for each row (using empty strings for rows where the key didn't occur).
+        A name collision with a fixed column raises ParsingError. Set this option
+        to False to keep both the fixed fields and the raw attribute text.
 
     infer_biotype_column : bool
         Due to the annoying ambiguity of the second GTF column across multiple
