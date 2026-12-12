@@ -1485,7 +1485,8 @@ such as StringIO</p>
             <p>Replace strings of semi-colon separated key-value values in the
 'attribute' column with one column per distinct key, with a list of
 values for each row (using empty strings for rows where the key didn't occur).
-A name collision with a fixed column raises ParsingError. Set this option
+A collision with a fixed field or the raw column name <code>attribute</code> raises
+ParsingError. Set this option
 to False to keep both the fixed fields and the raw attribute text.</p>
           </div>
         </li>
@@ -1700,7 +1701,8 @@ re-read to recover an equivalent DataFrame.</p>
 (seqname, source, feature, start, end, score, strand, frame).
 Any additional column is written as an attribute, except a column
 literally named <code>attribute</code>, which is treated as a pre-formatted
-attribute string and emitted verbatim.</p>
+attribute string and emitted verbatim. Mixing raw and expanded
+attribute columns raises ValueError before opening the destination.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
