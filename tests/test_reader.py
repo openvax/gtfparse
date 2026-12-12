@@ -255,12 +255,15 @@ def test_synthesized_parent_uses_known_fields_in_either_order(strict):
         assert (parent["seqname"], parent["strand"]) == ("1", "+")
 
 
-@pytest.mark.parametrize("result_type", ["pandas", "polars"])
+@pytest.mark.parametrize("result_type", ["pandas", "polars", "pandas_float"])
 def test_missing_frame_is_distinct_from_zero_after_export(tmp_path, result_type):
     if result_type == "polars":
         pytest.importorskip("polars")
     text = "".join(f'1\tref\tCDS\t1\t2\t.\t+\t{frame}\tgene_id "g";\n' for frame in [".", "0", "2"])
-    df = read_gtf(StringIO(text), result_type=result_type)
+    if result_type == "pandas_float":
+        df = read_gtf(StringIO(text)).astype({"frame": float})
+    else:
+        df = read_gtf(StringIO(text), result_type=result_type)
     out = tmp_path / "out.gtf"
     write_gtf(df, out)
     assert [row.split("\t")[7] for row in out.read_text().splitlines()] == [".", "0", "2"]

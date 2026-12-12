@@ -97,12 +97,14 @@ def write_gtf(
         if polars is None or not isinstance(df, polars.DataFrame):
             raise TypeError("df must be a pandas or Polars DataFrame")
         df = df.to_pandas()
-        if "frame" in df and pd.api.types.is_float_dtype(df["frame"]):
-            df["frame"] = df["frame"].astype("UInt32")
     missing = [name for name in GTF_FIXED_COLUMNS if name not in df.columns]
     if missing:
         raise ValueError("DataFrame is missing required GTF column(s): %s" % ", ".join(missing))
 
+    # A nullable integer column can arrive as floats after conversion from
+    # Polars or from a pandas table built with NaN. Emit 0 rather than 0.0.
+    if pd.api.types.is_float_dtype(df["frame"]):
+        df = df.astype({"frame": "UInt32"})
     if RAW_ATTRIBUTE_COLUMN in df:
         extras = set(df.columns).difference(GTF_FIXED_COLUMNS, [RAW_ATTRIBUTE_COLUMN])
         if extras:
