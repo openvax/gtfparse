@@ -69,7 +69,8 @@ def write_gtf(
         (seqname, source, feature, start, end, score, strand, frame).
         Any additional column is written as an attribute, except a column
         literally named ``attribute``, which is treated as a pre-formatted
-        attribute string and emitted verbatim.
+        attribute string and emitted verbatim. Mixing raw and expanded
+        attribute columns raises ValueError before opening the destination.
 
     path : str or pathlib.Path
         Destination file path. Any existing file is overwritten. If the path
@@ -99,6 +100,17 @@ def write_gtf(
     missing = [name for name in GTF_FIXED_COLUMNS if name not in df.columns]
     if missing:
         raise ValueError("DataFrame is missing required GTF column(s): %s" % ", ".join(missing))
+
+    # A nullable integer column can arrive as floats after conversion from
+    # Polars or from a pandas table built with NaN. Emit 0 rather than 0.0.
+    if pd.api.types.is_float_dtype(df["frame"]):
+        df = df.astype({"frame": "UInt32"})
+    if RAW_ATTRIBUTE_COLUMN in df:
+        extras = set(df.columns).difference(GTF_FIXED_COLUMNS, [RAW_ATTRIBUTE_COLUMN])
+        if extras:
+            raise ValueError(
+                f"Cannot mix raw attribute text with expanded columns {sorted(extras)}"
+            )
 
     open_file = gzip.open if str(path).lower().endswith(".gz") else open
     with open_file(path, "wt", encoding="utf-8", newline="\n") as output_file:

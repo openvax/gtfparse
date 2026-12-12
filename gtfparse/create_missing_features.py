@@ -64,13 +64,15 @@ def _synthesize_feature_rows(
             if missing_in_group:
                 problems.append("missing required attribute(s) %s" % (missing_in_group,))
 
-        if strict != "best_effort":
-            unique_seqnames = _non_empty_unique(group["seqname"])
-            if len(unique_seqnames) != 1:
-                problems.append("inconsistent seqname values %r" % (list(unique_seqnames),))
-            unique_strands = _non_empty_unique(group["strand"])
-            if len(unique_strands) != 1:
-                problems.append("inconsistent strand values %r" % (list(unique_strands),))
+        location = {}
+        for field in ("seqname", "strand"):
+            values = _non_empty_unique(group[field])
+            if len(values) == 1:
+                location[field] = values[0]
+            elif strict == "best_effort":
+                location[field] = group[field].iat[0]
+            else:
+                problems.append("inconsistent %s values %r" % (field, list(values)))
 
         inferred_extra = {}
         for column_name in feature_columns:
@@ -109,10 +111,7 @@ def _synthesize_feature_rows(
         row["source"] = "gtfparse"
         row["start"] = group["start"].min()
         row["end"] = group["end"].max()
-        # assume that seqname and strand are the same for all other
-        # entries in the GTF which shared this unique ID
-        row["seqname"] = group["seqname"].iat[0]
-        row["strand"] = group["strand"].iat[0]
+        row.update(location)
         row.update(inferred_extra)
 
         for column_name in dataframe:

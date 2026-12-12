@@ -18,7 +18,6 @@ from os.path import exists
 
 from ._polars import require_polars
 from .attribute_parsing import ATTRIBUTE_PATTERN, expand_attribute_strings
-from .columns import GTF_FIXED_COLUMNS
 from .columns import REQUIRED_COLUMNS as REQUIRED_COLUMNS
 from .completeness import (
     DEFAULT_REQUIRED_CODING_FEATURES,
@@ -294,7 +293,7 @@ def parse_gtf_and_expand_attributes(
         )
     # Release raw strings before assembling the final pandas columns.
     del attributes
-    collisions = sorted(set(expanded).intersection(df.columns))
+    collisions = sorted(set(expanded).intersection(REQUIRED_COLUMNS))
     if collisions:
         raise ParsingError(
             f"Attributes conflict with fixed GTF columns {', '.join(collisions)}. "
@@ -331,7 +330,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     for alias, canonical in attribute_aliases.items():
         if alias not in columns_present:
             continue
-        if alias in GTF_FIXED_COLUMNS or canonical in GTF_FIXED_COLUMNS:
+        if alias in REQUIRED_COLUMNS or canonical in REQUIRED_COLUMNS:
             raise ValueError(
                 f"Attribute alias {alias!r} -> {canonical!r} involves a fixed GTF column"
             )
@@ -476,7 +475,8 @@ def read_gtf(
         Replace strings of semi-colon separated key-value values in the
         'attribute' column with one column per distinct key, with a list of
         values for each row (using empty strings for rows where the key didn't occur).
-        A name collision with a fixed column raises ParsingError. Set this option
+        A collision with a fixed field or the raw column name ``attribute`` raises
+        ParsingError. Set this option
         to False to keep both the fixed fields and the raw attribute text.
 
     infer_biotype_column : bool

@@ -8,6 +8,7 @@ import pytest
 
 from gtfparse import (
     ParsingError,
+    create_missing_features,
     parse_gtf,
     parse_gtf_and_expand_attributes,
     read_gtf,
@@ -119,8 +120,9 @@ def test_fixed_column_types_missing_values_and_large_integers():
     assert frame["start"].dtype == "int64"
     assert frame["score"].dtype == "float32"
     assert pd.isna(frame["score"][1])
-    assert frame["frame"].dtype == "uint32"
-    assert frame["frame"].tolist() == [2, 0]
+    assert frame["frame"].dtype == "UInt32"
+    assert frame["frame"][0] == 2
+    assert pd.isna(frame["frame"][1])
     assert frame["strand"].dtype == "category"
     assert pd.isna(frame["strand"][1])
     assert frame["gene_id"].tolist() == ["", "G1"]
@@ -223,3 +225,45 @@ def test_read_gtf_missing_path_and_string_restrict_and_source_biotype(tmp_path):
     inferred = read_gtf(StringIO(text), infer_biotype_column=True)
     assert inferred["gene_biotype"].tolist() == ["protein_coding"]
     assert inferred["transcript_biotype"].tolist() == ["protein_coding"]
+
+
+def test_raw_attribute_name_is_reserved_and_mixed_columns_never_truncate_output(tmp_path):
+    text = '1\tref\texon\t1\t10\t.\t+\t.\tgene_id "g"; attribute "primary";\n'
+    with pytest.raises(ParsingError, match=r"attribute.*expand_attribute_column=False"):
+        read_gtf(StringIO(text))
+    raw = read_gtf(StringIO(text), expand_attribute_column=False)
+    path = tmp_path / "out.gtf"
+    write_gtf(raw, path)
+    assert path.read_text() == text
+    with pytest.raises(ValueError, match="attribute"):
+        write_gtf(raw.assign(gene_id="extra"), path)
+    assert path.read_text() == text
+
+
+@pytest.mark.parametrize("strict", ["warn", "raise", "best_effort"])
+def test_synthesized_parent_uses_known_fields_in_either_order(strict):
+    df = read_gtf(
+        StringIO(
+            '1\tref\texon\t1\t2\t.\t.\t.\tgene_id "g";\n1\tref\texon\t3\t4\t.\t+\t.\tgene_id "g";\n'
+        )
+    )
+    df.loc[0, "seqname"] = None
+    for rows in (df, df.iloc[::-1]):
+        parent = create_missing_features(rows, unique_keys={"gene": "gene_id"}, strict=strict).iloc[
+            -1
+        ]
+        assert (parent["seqname"], parent["strand"]) == ("1", "+")
+
+
+@pytest.mark.parametrize("result_type", ["pandas", "polars", "pandas_float"])
+def test_missing_frame_is_distinct_from_zero_after_export(tmp_path, result_type):
+    if result_type == "polars":
+        pytest.importorskip("polars")
+    text = "".join(f'1\tref\tCDS\t1\t2\t.\t+\t{frame}\tgene_id "g";\n' for frame in [".", "0", "2"])
+    if result_type == "pandas_float":
+        df = read_gtf(StringIO(text)).astype({"frame": float})
+    else:
+        df = read_gtf(StringIO(text), result_type=result_type)
+    out = tmp_path / "out.gtf"
+    write_gtf(df, out)
+    assert [row.split("\t")[7] for row in out.read_text().splitlines()] == [".", "0", "2"]

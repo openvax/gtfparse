@@ -126,5 +126,7 @@ def read_fixed_columns(source, features=None):
     if features is not None:
         values = pa.array(sorted(set(features)), type=pa.string())
         table = table.filter(pc.is_in(table["feature"], value_set=values))
-    table = table.set_column(7, "frame", pc.fill_null(table["frame"], 0))
-    return table.to_pandas()
+    # Preserve both missing phase and explicit zero without promoting to float.
+    import pandas as pd
+
+    return table.to_pandas(types_mapper={pa.uint32(): pd.UInt32Dtype()}.get)
