@@ -309,7 +309,7 @@ def parse_gtf_and_expand_attributes(
 
 def _apply_attribute_aliases(result_df, attribute_aliases):
     """
-    Rename alias attribute columns onto canonical names in-place.
+    Return the normalized frame and the renames actually applied.
 
     For each (alias -> canonical) pair, in iteration order:
       * if only the alias is present, rename it to the canonical name.
@@ -323,7 +323,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     warned about.
     """
     if not attribute_aliases:
-        return result_df
+        return result_df, {}
     columns_present = set(result_df.columns)
     rename_map = {}
     drop_aliases = []
@@ -353,7 +353,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
         result_df = result_df.drop(columns=drop_aliases)
     if rename_map:
         result_df = result_df.rename(columns=rename_map)
-    return result_df
+    return result_df, rename_map
 
 
 def _cast_version_columns(result_df, version_columns=INTEGER_VERSION_COLUMNS):
@@ -517,8 +517,9 @@ def read_gtf(
         When True (default), cast the well-known integer version
         attribute columns (`gene_version`, `transcript_version`,
         `protein_version`, `exon_version`) from strings to pandas
-        nullable Int64 when present. Set to False to keep them as
-        strings.
+        nullable Int64 when present. Explicit `column_converters` and
+        `column_cast_types` take precedence for their columns. Set to
+        False to skip all automatic version casts.
 
     flag_incomplete_transcripts : bool, optional
         When True, aggregate over rows sharing ``transcript_id`` and attach
@@ -581,12 +582,15 @@ def read_gtf(
     # Rename alias attribute columns onto their canonical names. Done before
     # infer_biotype_column so an aliased gene_biotype/transcript_biotype is
     # visible to the inference logic.
-    result_df = _apply_attribute_aliases(result_df, attribute_aliases)
+    result_df, renames = _apply_attribute_aliases(result_df, attribute_aliases)
 
     # Cast Ensembl *_version columns from strings to nullable integers so
     # downstream consumers (e.g. pyensembl) don't have to int(...) themselves.
     if cast_version_columns:
-        result_df = _cast_version_columns(result_df)
+        explicit = set(column_converters or ()).union(column_cast_types or ())
+        converted = {renames.get(name, name) for name in explicit}
+        automatic = [name for name in INTEGER_VERSION_COLUMNS if name not in converted]
+        result_df = _cast_version_columns(result_df, automatic)
 
     # Hackishly infer whether the values in the 'source' column of this GTF
     # are actually representing a biotype by checking for the most common

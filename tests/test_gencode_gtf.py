@@ -4,6 +4,7 @@ import gzip
 import logging
 import os
 import tempfile
+from io import StringIO
 
 from gtfparse import GENCODE_BIOTYPE_ALIASES, INTEGER_VERSION_COLUMNS, read_gtf
 
@@ -138,6 +139,30 @@ def test_cast_version_columns_false_keeps_strings():
     assert pd.api.types.is_string_dtype(df["gene_version"])
     gene_rows = df[df["feature"] == "gene"].reset_index(drop=True)
     assert gene_rows.loc[0, "gene_version"] == "5"
+
+
+def test_explicit_version_conversions_override_only_their_own_defaults():
+    df = read_gtf(
+        GENCODE_GTF_PATH,
+        column_converters={"gene_version": lambda v: "v" + v},
+        column_cast_types={"transcript_version": str},
+        result_type="pandas",
+    )
+    assert df.loc[0, "gene_version"] == "v5"
+    assert df.loc[df.feature == "transcript", "transcript_version"].iloc[0] == "2"
+    assert str(df["exon_version"].dtype) == "Int64"
+
+
+def test_version_conversion_follows_only_aliases_that_are_kept():
+    row = '1\t.\tgene\t1\t1\t.\t+\t.\tgene_id "a"; rev "01"; other "3"; transcript_version "2";\n'
+    df = read_gtf(
+        StringIO(row),
+        column_cast_types={"rev": str, "other": str},
+        attribute_aliases={"rev": "gene_version", "other": "transcript_version"},
+        result_type="pandas",
+    )
+    assert df.loc[0, "gene_version"] == "01"
+    assert str(df["transcript_version"].dtype) == "Int64"
 
 
 @optional_polars
