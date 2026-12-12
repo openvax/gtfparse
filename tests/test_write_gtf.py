@@ -216,3 +216,23 @@ def test_missing_required_column_raises(tmp_path):
     df = pd.DataFrame({"seqname": ["chr1"], "gene_id": ["G1"]})
     with pytest.raises(ValueError, match="missing required GTF column"):
         write_gtf(df, tmp_path / "bad.gtf")
+
+
+@pytest.mark.parametrize("suffix", [".gtf", ".gtf.gz"])
+def test_failed_write_keeps_previous_file(tmp_path, suffix):
+    path = tmp_path / ("output" + suffix)
+    path.write_bytes(b"previous")
+    path.chmod(0o640)
+
+    def broken_header():
+        yield "# first line"
+        raise RuntimeError("incomplete header")
+
+    with pytest.raises(RuntimeError, match="incomplete header"):
+        write_gtf(_minimal_df(), path, header_lines=broken_header())
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+    write_gtf(_minimal_df(), path)
+    assert path.stat().st_mode & 0o777 == 0o640
+    assert len(read_gtf(path)) == 1

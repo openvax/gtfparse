@@ -165,3 +165,11 @@ def test_transcript_completeness_edge_cases():
     assert wrapped_summary.loc["T_COMPLETE", "transcript_complete"]
     wrapped_attached = attach_transcript_completeness(_ToPandasWrapper(base))
     assert "transcript_complete" in wrapped_attached.columns
+
+
+@pytest.mark.parametrize("name", ["transcript_complete", "has_start_codon", "has_stop_codon"])
+def test_flags_preserve_existing_attributes(name):
+    row = f'1\t.\ttranscript\t1\t5\t.\t+\t.\ttranscript_id "t"; {name} "source";\n'
+    with pytest.raises(ValueError, match=name):
+        read_gtf(StringIO(row), flag_incomplete_transcripts=True)
+    assert read_gtf(StringIO(row))[name][0] == "source"
