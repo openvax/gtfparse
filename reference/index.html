@@ -1398,6 +1398,7 @@ the 'attribute' column into multiple columns. This expansion happens
 by replacing strings of semi-colon separated key-value values in the
 'attribute' column with one column per distinct key, with a list of
 values for each row (using empty strings for rows where the key didn't occur).</p>
+<p>An attribute that would replace a fixed GTF column raises ParsingError.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -1483,7 +1484,9 @@ such as StringIO</p>
           <div class="doc-md-description">
             <p>Replace strings of semi-colon separated key-value values in the
 'attribute' column with one column per distinct key, with a list of
-values for each row (using empty strings for rows where the key didn't occur).</p>
+values for each row (using empty strings for rows where the key didn't occur).
+A name collision with a fixed column raises ParsingError. Set this option
+to False to keep both the fixed fields and the raw attribute text.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -1863,6 +1866,7 @@ the 'attribute' column into multiple columns. This expansion happens
 by replacing strings of semi-colon separated key-value values in the
 'attribute' column with one column per distinct key, with a list of
 values for each row (using empty strings for rows where the key didn't occur).</p>
+<p>An attribute that would replace a fixed GTF column raises ParsingError.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
