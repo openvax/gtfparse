@@ -1583,8 +1583,9 @@ present the alias is dropped and a warning is logged. Pass
             <p>When True (default), cast the well-known integer version
 attribute columns (<code>gene_version</code>, <code>transcript_version</code>,
 <code>protein_version</code>, <code>exon_version</code>) from strings to pandas
-nullable Int64 when present. Set to False to keep them as
-strings.</p>
+nullable Int64 when present. Explicit <code>column_converters</code> and
+<code>column_cast_types</code> take precedence for their columns. Set to
+False to skip all automatic version casts.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
