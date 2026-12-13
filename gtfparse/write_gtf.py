@@ -14,10 +14,12 @@
 
 import gzip
 import logging
+import stat
 import sys
 from collections.abc import Iterable
 from itertools import repeat
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Union
 
 from .columns import GTF_FIXED_COLUMNS, MISSING_VALUE, RAW_ATTRIBUTE_COLUMN
@@ -73,7 +75,7 @@ def write_gtf(
         attribute columns raises ValueError before opening the destination.
 
     path : str or pathlib.Path
-        Destination file path. Any existing file is overwritten. If the path
+        Destination file path. Existing files are replaced only after a successful write. If the path
         ends in ``.gz`` the output is gzip-compressed (mirroring read_gtf,
         which transparently reads gzip-compressed GTFs).
 
@@ -113,10 +115,23 @@ def write_gtf(
             )
 
     open_file = gzip.open if str(path).lower().endswith(".gz") else open
-    with open_file(path, "wt", encoding="utf-8", newline="\n") as output_file:
-        if header_lines is not None:
-            for header_line in header_lines:
-                output_file.write("%s\n" % header_line)
-        output_file.writelines(_lines(df))
+    destination = Path(path).resolve()
+    try:
+        mode = destination.stat().st_mode
+    except FileNotFoundError:
+        mode = None
+    if mode is not None and not stat.S_ISREG(mode):
+        raise OSError(f"Expected a regular output file at {destination}")
+
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        staged = Path(directory) / destination.name
+        with open_file(staged, "wt", encoding="utf-8", newline="\n") as output_file:
+            if header_lines is not None:
+                for header_line in header_lines:
+                    output_file.write("%s\n" % header_line)
+            output_file.writelines(_lines(df))
+        if mode is not None:
+            staged.chmod(stat.S_IMODE(mode))
+        staged.replace(destination)
 
     logger.info("Wrote %d GTF rows to %s", len(df), path)

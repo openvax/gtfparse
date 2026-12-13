@@ -136,6 +136,7 @@ def attach_transcript_completeness(
     -------
     pandas.DataFrame
         Copy of ``dataframe`` with the completeness columns attached.
+        Existing columns with these names raise ValueError.
     """
     import pandas as pd
 
@@ -143,13 +144,16 @@ def attach_transcript_completeness(
         dataframe = dataframe.to_pandas()
 
     required_features = tuple(required_features)
+    attach_columns = [*(f"has_{feat.lower()}" for feat in required_features), "transcript_complete"]
+    collisions = set(attach_columns).intersection(dataframe.columns)
+    if collisions:
+        raise ValueError(f"Completeness flags would overwrite columns {sorted(collisions)}")
     summary = transcript_completeness(
         dataframe,
         required_features=required_features,
         coding_feature=coding_feature,
         transcript_id_column=transcript_id_column,
     )
-    attach_columns = [*(f"has_{feat.lower()}" for feat in required_features), "transcript_complete"]
 
     out = dataframe.copy()
     if transcript_id_column not in out.columns:
