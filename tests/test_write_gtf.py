@@ -236,3 +236,12 @@ def test_failed_write_keeps_previous_file(tmp_path, suffix):
     write_gtf(_minimal_df(), path)
     assert path.stat().st_mode & 0o777 == 0o640
     assert len(read_gtf(path)) == 1
+
+
+def test_write_rejects_directory_without_touching_contents(tmp_path):
+    existing = tmp_path / "keep.gtf"
+    existing.write_text("previous")
+    with pytest.raises(OSError, match="regular output file"):
+        write_gtf(_minimal_df(), tmp_path)
+    assert existing.read_text() == "previous"
+    assert list(tmp_path.iterdir()) == [existing]
