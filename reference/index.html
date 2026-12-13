@@ -1711,7 +1711,7 @@ attribute columns raises ValueError before opening the destination.</p>
               (<code><span title="str">str</span> or Path</code>)
           –
           <div class="doc-md-description">
-            <p>Destination file path. Any existing file is overwritten. If the path
+            <p>Destination file path. Existing files are replaced only after a successful write. If the path
 ends in <code>.gz</code> the output is gzip-compressed (mirroring read_gtf,
 which transparently reads gzip-compressed GTFs).</p>
           </div>
@@ -2417,7 +2417,8 @@ rows. Defaults to <code>("start_codon", "stop_codon")</code>.</p>
               <code>DataFrame</code>
           –
           <div class="doc-md-description">
-            <p>Copy of <code>dataframe</code> with the completeness columns attached.</p>
+            <p>Copy of <code>dataframe</code> with the completeness columns attached.
+Existing columns with these names raise ValueError.</p>
           </div>
         </li>
     </ul>
