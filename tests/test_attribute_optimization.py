@@ -16,6 +16,7 @@ LEGACY_PATTERN = re.compile(r"""[^\s;]+[ \t]+(?:"[^"]*"|'[^']*'|[^;]+)""")
 def legacy_expand(rows, quote_char, missing_value, usecols):
     columns = OrderedDict()
     for i, row in enumerate(rows):
+        seen = set()
         pairs = LEGACY_PATTERN.findall(row) if isinstance(row, str) else row or ()
         for pair in pairs:
             parts = pair.strip().split(None, 1)
@@ -28,8 +29,11 @@ def legacy_expand(rows, quote_char, missing_value, usecols):
                 value = value[1:-1]
             if name not in columns:
                 columns[name] = [missing_value] * len(rows)
-            previous = columns[name][i]
-            columns[name][i] = value if previous is missing_value else "%s,%s" % (previous, value)
+            if name in seen:
+                columns[name][i] = "%s,%s" % (columns[name][i], value)
+            else:
+                seen.add(name)
+                columns[name][i] = value
     return columns
 
 

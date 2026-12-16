@@ -100,13 +100,17 @@ def expand_attribute_strings(
         the attribute strings.
     """
     n = len(attribute_strings)
+    if usecols is not None:
+        usecols = {usecols} if isinstance(usecols, str) else set(usecols)
 
     extra_columns = {}
+    seen_in_row = set()
 
     if progress_callback is not None:
         progress_callback("attributes", 0, n)
 
     for i, kv_strings in enumerate(attribute_strings):
+        seen_in_row.clear()
         for column_name, double_quoted, other in _attribute_tokens(kv_strings):
             if usecols is not None and column_name not in usecols:
                 continue
@@ -114,17 +118,18 @@ def expand_attribute_strings(
             if value is None:
                 continue
 
-            column = extra_columns.get(column_name)
-            if column is None:
-                column = [missing_value] * n
-                extra_columns[column_name] = column
-                column[i] = value
-            elif column[i] is missing_value:
-                column[i] = value
+            if column_name in seen_in_row:
+                extra_columns[column_name][i] = "%s,%s" % (
+                    extra_columns[column_name][i],
+                    value,
+                )
             else:
-                # Preserve repeated attributes and the missing-value identity
-                # convention, including repeated empty quoted values.
-                column[i] = "%s,%s" % (column[i], value)
+                seen_in_row.add(column_name)
+                column = extra_columns.get(column_name)
+                if column is None:
+                    column = [missing_value] * n
+                    extra_columns[column_name] = column
+                column[i] = value
 
         if progress_callback is not None:
             completed = i + 1

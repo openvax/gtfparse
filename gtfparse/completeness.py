@@ -108,6 +108,7 @@ def attach_transcript_completeness(
     required_features=DEFAULT_REQUIRED_CODING_FEATURES,
     coding_feature="CDS",
     transcript_id_column="transcript_id",
+    completeness=None,
 ):
     """Attach per-transcript feature completeness columns to a GTF DataFrame.
 
@@ -132,6 +133,11 @@ def attach_transcript_completeness(
         Column containing transcript identifiers. Defaults to
         ``"transcript_id"``.
 
+    completeness : pandas.DataFrame, optional
+        Precomputed per-transcript summary as returned by
+        ``transcript_completeness``. When omitted, completeness is computed
+        from ``dataframe``.
+
     Returns
     -------
     pandas.DataFrame
@@ -148,12 +154,15 @@ def attach_transcript_completeness(
     collisions = set(attach_columns).intersection(dataframe.columns)
     if collisions:
         raise ValueError(f"Completeness flags would overwrite columns {sorted(collisions)}")
-    summary = transcript_completeness(
-        dataframe,
-        required_features=required_features,
-        coding_feature=coding_feature,
-        transcript_id_column=transcript_id_column,
-    )
+    if completeness is None:
+        summary = transcript_completeness(
+            dataframe,
+            required_features=required_features,
+            coding_feature=coding_feature,
+            transcript_id_column=transcript_id_column,
+        )
+    else:
+        summary = completeness.to_pandas() if hasattr(completeness, "to_pandas") else completeness
 
     out = dataframe.copy()
     if transcript_id_column not in out.columns:
