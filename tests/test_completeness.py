@@ -173,3 +173,86 @@ def test_flags_preserve_existing_attributes(name):
     with pytest.raises(ValueError, match=name):
         read_gtf(StringIO(row), flag_incomplete_transcripts=True)
     assert read_gtf(StringIO(row))[name][0] == "source"
+
+
+@pytest.mark.parametrize("features", [None, {"exon"}, {"CDS"}, {"transcript"}, {"gene"}, {"UTR"}])
+def test_read_gtf_features_preserves_transcript_completeness_flags(features):
+    full = read_gtf(StringIO(MIXED_COMPLETENESS_GTF), flag_incomplete_transcripts=True)
+    expected = (
+        full
+        if features is None
+        else full.loc[full["feature"].isin(features)].reset_index(drop=True)
+    )
+    actual = read_gtf(
+        StringIO(MIXED_COMPLETENESS_GTF),
+        features=features,
+        flag_incomplete_transcripts=True,
+    )
+    flag_cols = ["has_start_codon", "has_stop_codon", "transcript_complete"]
+    assert len(actual) == len(expected)
+    pd.testing.assert_frame_equal(actual[flag_cols], expected[flag_cols])
+    if len(actual):
+        assert actual["feature"].tolist() == expected["feature"].tolist()
+
+
+def test_read_gtf_features_completeness_with_usecols_aliases_and_progress():
+    rows = [
+        ("complete", "exon", 1, 12, 'gene_id "g"; tx "complete"; exon_only "e1";'),
+        ("complete", "CDS", 1, 9, 'gene_id "g"; tx "complete"; cds_only "c1";'),
+        ("complete", "start_codon", 1, 3, 'gene_id "g"; tx "complete";'),
+        ("complete", "stop_codon", 10, 12, 'gene_id "g"; tx "complete";'),
+        ("partial", "exon", 21, 32, 'gene_id "g"; tx "partial"; exon_only "e2";'),
+        ("partial", "CDS", 21, 29, 'gene_id "g"; tx "partial"; cds_only "c2";'),
+        ("partial", "start_codon", 21, 23, 'gene_id "g"; tx "partial";'),
+    ]
+    gtf = "".join(
+        f"1\tsrc\t{feat}\t{start}\t{end}\t.\t+\t{('.' if feat == 'exon' else '0')}\t{attrs}\n"
+        for _, feat, start, end, attrs in rows
+    )
+    events = []
+    exons = read_gtf(
+        StringIO(gtf),
+        features=iter(["exon"]),
+        usecols=iter(["transcript_id", "exon_only"]),
+        attribute_aliases={"tx": "transcript_id"},
+        flag_incomplete_transcripts=True,
+        progress_callback=lambda *event: events.append(event),
+    )
+    assert list(exons.columns) == [
+        "transcript_id",
+        "exon_only",
+        "has_start_codon",
+        "has_stop_codon",
+        "transcript_complete",
+    ]
+    assert dict(zip(exons["transcript_id"], exons["transcript_complete"])) == {
+        "complete": True,
+        "partial": False,
+    }
+    assert events == [
+        ("read", 0, None),
+        ("read", 2, 2),
+        ("attributes", 0, 2),
+        ("attributes", 2, 2),
+        ("convert", 0, None),
+        ("convert", 2, 2),
+    ]
+    # Attributes only on CDS rows do not leak into an exon-only read.
+    exons_all_cols = read_gtf(
+        StringIO(gtf),
+        features={"exon"},
+        attribute_aliases={"tx": "transcript_id"},
+        flag_incomplete_transcripts=True,
+    )
+    assert "cds_only" not in exons_all_cols.columns
+    assert "exon_only" in exons_all_cols.columns
+
+    # Precomputed completeness summary can also be attached directly to a slice.
+    full = read_gtf(StringIO(MIXED_COMPLETENESS_GTF))
+    summary = transcript_completeness(full)
+    exon_slice = full.loc[full["feature"] == "exon"].reset_index(drop=True)
+    attached = attach_transcript_completeness(exon_slice, completeness=summary)
+    assert dict(zip(attached["transcript_id"], attached["transcript_complete"])) == {
+        "T_COMPLETE": True,
+        "T_NONCODING": True,
+    }

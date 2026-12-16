@@ -99,8 +99,8 @@ class _GtfReader(io.RawIOBase):
         return result
 
 
-def read_fixed_columns(source, features=None):
-    """Read the nine fixed GTF columns from a path or stream into a pandas DataFrame."""
+def read_fixed_columns_table(source):
+    """Read the nine fixed GTF columns from a path or stream into a PyArrow Table."""
     types = dict.fromkeys(CATEGORICAL_COLUMNS, pa.dictionary(pa.int32(), pa.string()))
     types.update(
         start=pa.int64(),
@@ -123,10 +123,27 @@ def read_fixed_columns(source, features=None):
         raise ParsingError("Invalid or empty GTF input: %s" % error) from error
     if table["seqname"].null_count:
         table = table.filter(pc.is_valid(table["seqname"]))
-    if features is not None:
-        values = pa.array(sorted(set(features)), type=pa.string())
-        table = table.filter(pc.is_in(table["feature"], value_set=values))
+    return table
+
+
+def filter_table_features(table, features):
+    """Filter a PyArrow GTF table to rows whose feature is in ``features``."""
+    feature_set = {features} if isinstance(features, str) else set(features)
+    values = pa.array(sorted(feature_set), type=pa.string())
+    return table.filter(pc.is_in(table["feature"], value_set=values))
+
+
+def table_to_pandas(table):
+    """Convert a PyArrow GTF table to pandas, preserving nullable UInt32 frame values."""
     # Preserve both missing phase and explicit zero without promoting to float.
     import pandas as pd
 
     return table.to_pandas(types_mapper={pa.uint32(): pd.UInt32Dtype()}.get)
+
+
+def read_fixed_columns(source, features=None):
+    """Read the nine fixed GTF columns from a path or stream into a pandas DataFrame."""
+    table = read_fixed_columns_table(source)
+    if features is not None:
+        table = filter_table_features(table, features)
+    return table_to_pandas(table)

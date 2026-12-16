@@ -93,6 +93,24 @@ def test_iter_attribute_pairs_preserves_order_punctuation_and_empty_values():
     ]
 
 
+def test_repeated_attributes_preserve_leading_empty_and_sentinel_values():
+    rows = ['tag ""; tag "B";', 'tag ""; tag "";', 'tag "NA"; tag "B";', 'gene_id "G1";']
+    normal = expand_attribute_strings(rows)["tag"]
+    with_none = expand_attribute_strings(rows, missing_value=None)["tag"]
+    with_na = expand_attribute_strings(rows, missing_value="NA")["tag"]
+    assert normal == [",B", ",", "NA,B", ""]
+    assert with_none == [",B", ",", "NA,B", None]
+    assert with_na == [",B", ",", "NA,B", "NA"]
+
+    gtf = "".join(gtf_line(r) for r in rows)
+    assert read_gtf(StringIO(gtf))["tag"].tolist() == [",B", ",", "NA,B", ""]
+
+
+def test_expand_attribute_strings_accepts_one_shot_usecols_iterator():
+    rows = ['gene_id "G1"; tag "A";', 'gene_id "G2"; tag "B";']
+    assert expand_attribute_strings(rows, usecols=iter(["tag"])) == {"tag": ["A", "B"]}
+
+
 def test_attribute_only_import_keeps_table_libraries_unloaded():
     import subprocess
     import sys

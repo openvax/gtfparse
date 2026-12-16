@@ -22,6 +22,7 @@ from .columns import REQUIRED_COLUMNS as REQUIRED_COLUMNS
 from .completeness import (
     DEFAULT_REQUIRED_CODING_FEATURES,
     attach_transcript_completeness,
+    transcript_completeness,
 )
 from .parsing_error import ParsingError
 
@@ -136,6 +137,8 @@ def parse_gtf(
 
     if progress_callback is not None:
         progress_callback("read", 0, None)
+    if features is not None:
+        features = {features} if isinstance(features, str) else set(features)
     # Apply the normal filter before conversion so discarded null coordinates
     # do not change the retained columns' integer dtypes. Opt-in quote cleanup
     # can change feature names, so preserve its order ahead of filtering.
@@ -148,7 +151,7 @@ def parse_gtf(
             .str.replace(";-", "-", n=1, regex=False)
         )
     if features is not None and fix_quotes_columns:
-        df = df.loc[df["feature"].isin(set(features))].reset_index(drop=True)
+        df = df.loc[df["feature"].isin(features)].reset_index(drop=True)
     if split_attributes:
         df["attribute_split"] = df["attribute"].str.findall(ATTRIBUTE_PATTERN)
     if progress_callback is not None:
@@ -241,42 +244,13 @@ def _expand_attributes_as_arrow(attributes, usecols, progress_callback):
     return {name: pa.chunked_array(chunks, type=string_type) for name, chunks in columns.items()}
 
 
-def parse_gtf_and_expand_attributes(
-    filepath_or_buffer, restrict_attribute_columns=None, features=None, *, progress_callback=None
-):
-    """
-    Parse a GTF into a pandas DataFrame and then expand
-    the 'attribute' column into multiple columns. This expansion happens
-    by replacing strings of semi-colon separated key-value values in the
-    'attribute' column with one column per distinct key, with a list of
-    values for each row (using empty strings for rows where the key didn't occur).
-
-    An attribute that would replace a fixed GTF column raises ParsingError.
-
-    Parameters
-    ----------
-    filepath_or_buffer : str or buffer object
-
-    restrict_attribute_columns : list/set of str or None
-        If given, then only use these attribute columns.
-
-    features : set or None
-        Ignore entries which don't correspond to one of the supplied features
-
-    progress_callback : callable, optional
-        Follows read_gtf's callback contract, emitting read and attributes stages.
-    """
+def _expand_df_attributes(df, restrict_attribute_columns, progress_callback):
+    """Pop the raw ``attribute`` column from ``df`` and attach expanded columns."""
     import pandas as pd
 
-    df = parse_gtf(
-        filepath_or_buffer=filepath_or_buffer,
-        features=features,
-        split_attributes=False,
-        progress_callback=progress_callback,
-    )
     if isinstance(restrict_attribute_columns, str):
         restrict_attribute_columns = {restrict_attribute_columns}
-    elif restrict_attribute_columns:
+    elif restrict_attribute_columns is not None:
         restrict_attribute_columns = set(restrict_attribute_columns)
     attributes = df.pop("attribute")
     string_dtype = pd.Series([""]).dtype
@@ -307,6 +281,40 @@ def parse_gtf_and_expand_attributes(
     return df
 
 
+def parse_gtf_and_expand_attributes(
+    filepath_or_buffer, restrict_attribute_columns=None, features=None, *, progress_callback=None
+):
+    """
+    Parse a GTF into a pandas DataFrame and then expand
+    the 'attribute' column into multiple columns. This expansion happens
+    by replacing strings of semi-colon separated key-value values in the
+    'attribute' column with one column per distinct key, with a list of
+    values for each row (using empty strings for rows where the key didn't occur).
+
+    An attribute that would replace a fixed GTF column raises ParsingError.
+
+    Parameters
+    ----------
+    filepath_or_buffer : str or buffer object
+
+    restrict_attribute_columns : list/set of str or None
+        If given, then only use these attribute columns.
+
+    features : set or None
+        Ignore entries which don't correspond to one of the supplied features
+
+    progress_callback : callable, optional
+        Follows read_gtf's callback contract, emitting read and attributes stages.
+    """
+    df = parse_gtf(
+        filepath_or_buffer=filepath_or_buffer,
+        features=features,
+        split_attributes=False,
+        progress_callback=progress_callback,
+    )
+    return _expand_df_attributes(df, restrict_attribute_columns, progress_callback)
+
+
 def _apply_attribute_aliases(result_df, attribute_aliases):
     """
     Return the normalized frame and the renames actually applied.
@@ -334,6 +342,8 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
             raise ValueError(
                 f"Attribute alias {alias!r} -> {canonical!r} involves a fixed GTF column"
             )
+        if alias == canonical:
+            continue
         if canonical in columns_present:
             logger.warning(
                 "Both alias column '%s' and canonical column '%s' are present; "
@@ -376,15 +386,14 @@ def _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcript
     """Expand parse-time usecols to retain alias and completeness columns."""
     if usecols is None:
         return None
-    usecols_set = set(usecols)
-    expanded_usecols = set(usecols_set)
-    if attribute_aliases:
-        for alias, canonical in attribute_aliases.items():
-            if canonical in usecols_set:
-                expanded_usecols.add(alias)
+    expanded_usecols = {usecols} if isinstance(usecols, str) else set(usecols)
     if flag_incomplete_transcripts:
         expanded_usecols.update({"feature", "transcript_id"})
-    return expanded_usecols if expanded_usecols != usecols_set else usecols
+    if attribute_aliases:
+        for alias, canonical in attribute_aliases.items():
+            if canonical in expanded_usecols:
+                expanded_usecols.add(alias)
+    return expanded_usecols
 
 
 def _apply_column_conversions(result_df, column_converters, column_cast_types):
@@ -550,6 +559,11 @@ def read_gtf(
     if isinstance(filepath_or_buffer, str) and not exists(filepath_or_buffer):
         raise ValueError("GTF file does not exist: %s" % filepath_or_buffer)
 
+    if usecols is not None:
+        usecols = [usecols] if isinstance(usecols, str) else list(usecols)
+    if features is not None:
+        features = {features} if isinstance(features, str) else set(features)
+
     # If usecols asks for a canonical column that's only present in the
     # GTF under an alias name, expand the parse-time column filter to
     # also pull the alias through — otherwise it gets dropped at parse
@@ -557,7 +571,38 @@ def read_gtf(
     # usecols filter still narrows the result down to the canonical name.
     parse_usecols = _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcripts)
 
-    if expand_attribute_column:
+    completeness_features = frozenset(("CDS", *DEFAULT_REQUIRED_CODING_FEATURES))
+    extra_completeness_features = (
+        completeness_features - features
+        if expand_attribute_column and flag_incomplete_transcripts and features is not None
+        else frozenset()
+    )
+    extra_completeness_df = None
+
+    if extra_completeness_features:
+        from ._read_csv import filter_table_features, read_fixed_columns_table, table_to_pandas
+
+        if progress_callback is not None:
+            progress_callback("read", 0, None)
+        table = read_fixed_columns_table(filepath_or_buffer)
+        kept_table = filter_table_features(table, features)
+        extra_table = filter_table_features(table, extra_completeness_features)
+        del table
+        result_df = table_to_pandas(kept_table)
+        del kept_table
+        if progress_callback is not None:
+            progress_callback("read", len(result_df), len(result_df))
+        result_df = _expand_df_attributes(result_df, parse_usecols, progress_callback)
+        if len(extra_table):
+            extra_df = table_to_pandas(extra_table.select(["feature", "attribute"]))
+            tx_cols = {"transcript_id"}
+            if attribute_aliases:
+                for alias, canonical in attribute_aliases.items():
+                    if canonical == "transcript_id" and alias not in REQUIRED_COLUMNS:
+                        tx_cols.add(alias)
+            extra_completeness_df = _expand_df_attributes(extra_df, tx_cols, progress_callback=None)
+        del extra_table
+    elif expand_attribute_column:
         result_df = parse_gtf_and_expand_attributes(
             filepath_or_buffer,
             restrict_attribute_columns=parse_usecols,
@@ -599,7 +644,35 @@ def read_gtf(
         result_df = _infer_biotype_from_source(result_df)
 
     if flag_incomplete_transcripts:
-        result_df = attach_transcript_completeness(result_df)
+        if extra_completeness_df is not None and "transcript_id" in result_df.columns:
+            import pandas as pd
+
+            extra_converters = (
+                {k: v for k, v in column_converters.items() if k in extra_completeness_df.columns}
+                if column_converters
+                else None
+            )
+            extra_casts = (
+                {k: v for k, v in column_cast_types.items() if k in extra_completeness_df.columns}
+                if column_cast_types
+                else None
+            )
+            extra_completeness_df = _apply_column_conversions(
+                extra_completeness_df, extra_converters, extra_casts
+            )
+            tx_aliases = (
+                {k: v for k, v in attribute_aliases.items() if v == "transcript_id"}
+                if attribute_aliases
+                else None
+            )
+            extra_completeness_df, _ = _apply_attribute_aliases(extra_completeness_df, tx_aliases)
+            frames = [result_df[["feature", "transcript_id"]]]
+            if "transcript_id" in extra_completeness_df.columns:
+                frames.append(extra_completeness_df[["feature", "transcript_id"]])
+            summary = transcript_completeness(pd.concat(frames, ignore_index=True))
+            result_df = attach_transcript_completeness(result_df, completeness=summary)
+        else:
+            result_df = attach_transcript_completeness(result_df)
 
     if usecols is not None:
         result_df = _project_usecols(result_df, usecols, flag_incomplete_transcripts)

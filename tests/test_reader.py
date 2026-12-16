@@ -267,3 +267,56 @@ def test_missing_frame_is_distinct_from_zero_after_export(tmp_path, result_type)
     out = tmp_path / "out.gtf"
     write_gtf(df, out)
     assert [row.split("\t")[7] for row in out.read_text().splitlines()] == [".", "0", "2"]
+
+
+def test_identity_attribute_alias_preserves_canonical_column(caplog):
+    line = '1\tx\tgene\t1\t2\t.\t+\t.\tgene_id "g";\n'
+    with caplog.at_level("WARNING", logger="gtfparse.read_gtf"):
+        df = read_gtf(StringIO(line), attribute_aliases={"gene_id": "gene_id"})
+    assert "gene_id" in df.columns
+    assert df["gene_id"].tolist() == ["g"]
+    assert caplog.records == []
+
+    # Identity entry alongside a real rename still renames without dropping.
+    line_alias = '1\tx\tgene\t1\t2\t.\t+\t.\tgene_type "protein_coding";\n'
+    df_alias = read_gtf(
+        StringIO(line_alias),
+        attribute_aliases={"gene_type": "gene_biotype", "gene_biotype": "gene_biotype"},
+    )
+    assert df_alias["gene_biotype"].tolist() == ["protein_coding"]
+
+    # Identity entry on a fixed column still raises ValueError.
+    with pytest.raises(ValueError, match="fixed"):
+        read_gtf(StringIO(line), attribute_aliases={"start": "start"})
+
+
+def test_one_shot_usecols_and_features_iterators_match_lists():
+    text = (
+        '1\tx\tgene\t1\t10\t.\t+\t.\tgene_id "g1"; gene_name "A";\n'
+        '1\tx\texon\t1\t5\t.\t+\t.\tgene_id "g1"; gene_name "A";\n'
+    )
+    cols = ["feature", "gene_id"]
+    control = read_gtf(StringIO(text), usecols=cols, features=["exon"])
+    actual = read_gtf(StringIO(text), usecols=iter(cols), features=iter(["exon"]))
+    pd.testing.assert_frame_equal(actual, control)
+
+    # Also verify usecols iterator with attribute_aliases and parse_gtf_and_expand_attributes.
+    aliased_control = read_gtf(
+        StringIO(text),
+        usecols=["feature", "symbol"],
+        attribute_aliases={"gene_name": "symbol"},
+    )
+    aliased_actual = read_gtf(
+        StringIO(text),
+        usecols=(c for c in ["feature", "symbol"]),
+        attribute_aliases={"gene_name": "symbol"},
+    )
+    pd.testing.assert_frame_equal(aliased_actual, aliased_control)
+
+    expanded_control = parse_gtf_and_expand_attributes(
+        StringIO(text), restrict_attribute_columns=["gene_id"]
+    )
+    expanded_actual = parse_gtf_and_expand_attributes(
+        StringIO(text), restrict_attribute_columns=iter(["gene_id"])
+    )
+    pd.testing.assert_frame_equal(expanded_actual, expanded_control)
