@@ -2354,7 +2354,7 @@ columns <code>has_cds</code> (or <code>has_&lt;coding_feature.lower()&gt;</code>
 
 
 <a href="#gtfparse.attach_transcript_completeness" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">attach_transcript_completeness</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">required_features</span><span class="o">=</span><span class="n">DEFAULT_REQUIRED_CODING_FEATURES</span><span class="p">,</span> <span class="n">coding_feature</span><span class="o">=</span><span class="s1">'CDS'</span><span class="p">,</span> <span class="n">transcript_id_column</span><span class="o">=</span><span class="s1">'transcript_id'</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">attach_transcript_completeness</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">required_features</span><span class="o">=</span><span class="n">DEFAULT_REQUIRED_CODING_FEATURES</span><span class="p">,</span> <span class="n">coding_feature</span><span class="o">=</span><span class="s1">'CDS'</span><span class="p">,</span> <span class="n">transcript_id_column</span><span class="o">=</span><span class="s1">'transcript_id'</span><span class="p">,</span> <span class="n">completeness</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -2406,6 +2406,18 @@ rows. Defaults to <code>("start_codon", "stop_codon")</code>.</p>
           <div class="doc-md-description">
             <p>Column containing transcript identifiers. Defaults to
 <code>"transcript_id"</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>completeness</code></b>
+              (<code>DataFrame</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Precomputed per-transcript summary as returned by
+<code>transcript_completeness</code>. When omitted, completeness is computed
+from <code>dataframe</code>.</p>
           </div>
         </li>
     </ul>
