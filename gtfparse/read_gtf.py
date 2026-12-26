@@ -331,7 +331,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     warned about.
     """
     if not attribute_aliases:
-        return result_df, {}
+        return result_df, {}, set()
     columns_present = set(result_df.columns)
     rename_map = {}
     drop_aliases = []
@@ -363,7 +363,31 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
         result_df = result_df.drop(columns=drop_aliases)
     if rename_map:
         result_df = result_df.rename(columns=rename_map)
-    return result_df, rename_map
+    return result_df, rename_map, set(drop_aliases)
+
+
+def _resolve_conversion_targets(mapping, columns, renames, dropped_aliases):
+    """Map column converter/cast keys onto post-alias column names.
+
+    Accepts both canonical post-alias names (e.g. ``gene_biotype``) and
+    pre-alias names that were renamed (e.g. ``rev`` -> ``gene_version``).
+    Aliases dropped due to a pre-existing canonical column are skipped so
+    they do not override the surviving canonical column.
+    """
+    if not mapping:
+        return {}
+    resolved = {}
+    for col, value in mapping.items():
+        if col in columns:
+            resolved[col] = value
+        elif col in renames and renames[col] in columns:
+            if renames[col] not in mapping:
+                resolved[renames[col]] = value
+        elif col in dropped_aliases:
+            continue
+        else:
+            resolved[col] = value
+    return resolved
 
 
 def _cast_version_columns(result_df, version_columns=INTEGER_VERSION_COLUMNS):
@@ -398,6 +422,8 @@ def _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcript
 
 def _apply_column_conversions(result_df, column_converters, column_cast_types):
     """Apply user-supplied column converter functions and dtype casts."""
+    import pandas as pd
+
     converters = {} if column_converters is None else column_converters
     cast_types = {} if column_cast_types is None else column_cast_types
     if not converters and not cast_types:
@@ -405,7 +431,11 @@ def _apply_column_conversions(result_df, column_converters, column_cast_types):
 
     def wrap_to_always_accept_none(f):
         def wrapped_fn(x):
-            if x is None or x == "":
+            if x is None or x is pd.NA:
+                return None
+            if isinstance(x, str):
+                return None if x == "" else f(x)
+            if bool(pd.isna(x)):
                 return None
             return f(x)
 
@@ -622,18 +652,25 @@ def read_gtf(
 
     if progress_callback is not None:
         progress_callback("convert", 0, None)
-    result_df = _apply_column_conversions(result_df, column_converters, column_cast_types)
 
-    # Rename alias attribute columns onto their canonical names. Done before
-    # infer_biotype_column so an aliased gene_biotype/transcript_biotype is
-    # visible to the inference logic.
-    result_df, renames = _apply_attribute_aliases(result_df, attribute_aliases)
+    # Rename alias attribute columns onto their canonical names before
+    # column_converters/column_cast_types and infer_biotype_column so callers
+    # can target canonical aliased names (e.g. gene_biotype) as well as
+    # pre-alias attribute names.
+    result_df, renames, dropped_aliases = _apply_attribute_aliases(result_df, attribute_aliases)
+
+    resolved_converters = _resolve_conversion_targets(
+        column_converters, result_df.columns, renames, dropped_aliases
+    )
+    resolved_cast_types = _resolve_conversion_targets(
+        column_cast_types, result_df.columns, renames, dropped_aliases
+    )
+    result_df = _apply_column_conversions(result_df, resolved_converters, resolved_cast_types)
 
     # Cast Ensembl *_version columns from strings to nullable integers so
     # downstream consumers (e.g. pyensembl) don't have to int(...) themselves.
     if cast_version_columns:
-        explicit = set(column_converters or ()).union(column_cast_types or ())
-        converted = {renames.get(name, name) for name in explicit}
+        converted = set(resolved_converters).union(resolved_cast_types)
         automatic = [name for name in INTEGER_VERSION_COLUMNS if name not in converted]
         result_df = _cast_version_columns(result_df, automatic)
 
@@ -647,25 +684,32 @@ def read_gtf(
         if extra_completeness_df is not None and "transcript_id" in result_df.columns:
             import pandas as pd
 
-            extra_converters = (
-                {k: v for k, v in column_converters.items() if k in extra_completeness_df.columns}
-                if column_converters
-                else None
-            )
-            extra_casts = (
-                {k: v for k, v in column_cast_types.items() if k in extra_completeness_df.columns}
-                if column_cast_types
-                else None
-            )
-            extra_completeness_df = _apply_column_conversions(
-                extra_completeness_df, extra_converters, extra_casts
-            )
             tx_aliases = (
                 {k: v for k, v in attribute_aliases.items() if v == "transcript_id"}
                 if attribute_aliases
                 else None
             )
-            extra_completeness_df, _ = _apply_attribute_aliases(extra_completeness_df, tx_aliases)
+            extra_completeness_df, extra_renames, extra_dropped = _apply_attribute_aliases(
+                extra_completeness_df, tx_aliases
+            )
+            extra_cols = set(extra_completeness_df.columns)
+            extra_converters = {
+                k: v
+                for k, v in _resolve_conversion_targets(
+                    column_converters, extra_cols, extra_renames, extra_dropped
+                ).items()
+                if k in extra_cols
+            }
+            extra_casts = {
+                k: v
+                for k, v in _resolve_conversion_targets(
+                    column_cast_types, extra_cols, extra_renames, extra_dropped
+                ).items()
+                if k in extra_cols
+            }
+            extra_completeness_df = _apply_column_conversions(
+                extra_completeness_df, extra_converters, extra_casts
+            )
             frames = [result_df[["feature", "transcript_id"]]]
             if "transcript_id" in extra_completeness_df.columns:
                 frames.append(extra_completeness_df[["feature", "transcript_id"]])

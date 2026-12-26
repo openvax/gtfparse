@@ -586,3 +586,49 @@ def test_ensembl_attribute_aliases_no_op_when_aliases_absent():
     assert "gene_biotype" in df.columns
     assert "gene_type" not in df.columns
     assert "transcript_type" not in df.columns
+
+
+def test_column_converters_handle_pandas_na_in_nullable_columns():
+    """Regression for #146: column_converters must not crash on pd.NA or NaN."""
+    import pandas as pd
+
+    gtf = (
+        '1\tensembl\texon\t10\t20\t.\t+\t.\tgene_id "G1";\n'
+        '1\tensembl\tCDS\t10\t20\t5.0\t+\t0\tgene_id "G1";\n'
+    )
+    df = read_gtf(
+        StringIO(gtf),
+        column_converters={
+            "frame": lambda x: int(x) + 1,
+            "score": lambda x: float(x) * 2.0,
+        },
+        result_type="pandas",
+    )
+    assert pd.isna(df.loc[0, "frame"])
+    assert df.loc[1, "frame"] == 1
+    assert pd.isna(df.loc[0, "score"])
+    assert df.loc[1, "score"] == 10.0
+
+
+def test_column_converters_and_casts_accept_canonical_alias_names():
+    """Regression for #147: attribute_aliases runs before column_converters/column_cast_types."""
+    import pytest
+
+    gtf = 'chr1\tHAVANA\tgene\t1\t100\t.\t+\t.\tgene_id "ENSG1"; gene_type "protein_coding";\n'
+    df = read_gtf(
+        StringIO(gtf),
+        attribute_aliases=GENCODE_BIOTYPE_ALIASES,
+        column_converters={"gene_biotype": str.upper},
+        column_cast_types={"gene_biotype": "string"},
+        result_type="pandas",
+    )
+    assert df.loc[0, "gene_biotype"] == "PROTEIN_CODING"
+    assert str(df["gene_biotype"].dtype) == "string"
+
+    with pytest.raises(KeyError):
+        read_gtf(
+            StringIO(gtf),
+            attribute_aliases=GENCODE_BIOTYPE_ALIASES,
+            column_converters={"nonexistent_column": str.upper},
+            result_type="pandas",
+        )
