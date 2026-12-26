@@ -431,7 +431,11 @@ def _apply_column_conversions(result_df, column_converters, column_cast_types):
 
     def wrap_to_always_accept_none(f):
         def wrapped_fn(x):
-            if x is None or x is pd.NA or x == "":
+            if x is None or x is pd.NA:
+                return None
+            if isinstance(x, str):
+                return None if x == "" else f(x)
+            if bool(pd.isna(x)):
                 return None
             return f(x)
 
