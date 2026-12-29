@@ -351,6 +351,20 @@ def test_aliases_iteration_order_matters_for_chains():
         os.unlink(path)
 
 
+def test_chained_aliases_only_rename_original_columns():
+    for aliases in ({"a": "b", "b": "c"}, {"b": "c", "a": "b"}):
+        for extra in ("", ' c "last";'):
+            row = f'1\ts\tgene\t1\t2\t.\t+\t.\ta "first";{extra}\n'
+            full = read_gtf(StringIO(row), attribute_aliases=aliases)
+            assert full["b"].tolist() == ["first"]
+            assert ("c" in full) == bool(extra)
+            if extra:
+                assert full["c"].tolist() == ["last"]
+            for name in ("b", "c"):
+                projected = read_gtf(StringIO(row), attribute_aliases=aliases, usecols=[name])
+                assert projected.equals(full.filter(items=[name]))
+
+
 def test_aliases_preserves_other_attribute_columns():
     """Renaming one attribute must not perturb the others."""
     df = read_gtf(

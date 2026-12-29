@@ -5,6 +5,20 @@ import pytest
 
 from gtfparse import attach_transcript_completeness, read_gtf, transcript_completeness
 
+
+@pytest.mark.parametrize("required", [("cds",), ("start", "Start")])
+def test_ambiguous_feature_flags_are_rejected(required):
+    df = pd.DataFrame({"transcript_id": ["t"], "feature": ["CDS"]})
+    with pytest.raises(ValueError, match="same flag"):
+        transcript_completeness(df, required_features=required)
+    with pytest.raises(ValueError, match="same flag"):
+        attach_transcript_completeness(df, required_features=required)
+    with pytest.raises(ValueError, match="same flag"):
+        attach_transcript_completeness(
+            df, required_features=required, completeness=transcript_completeness(df)
+        )
+
+
 MIXED_COMPLETENESS_GTF = "".join(
     "1\tsrc\t%s\t%d\t%d\t.\t+\t.\t%s\n" % row
     for row in [

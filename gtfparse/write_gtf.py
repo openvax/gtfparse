@@ -67,7 +67,7 @@ def write_gtf(
     Parameters
     ----------
     df : pandas.DataFrame or polars.DataFrame
-        Feature rows to write. Must contain the fixed GTF columns
+        Feature rows with unique column names. Must contain the fixed GTF columns
         (seqname, source, feature, start, end, score, strand, frame).
         Any additional column is written as an attribute, except a column
         literally named ``attribute``, which is treated as a pre-formatted
@@ -99,6 +99,9 @@ def write_gtf(
         if polars is None or not isinstance(df, polars.DataFrame):
             raise TypeError("df must be a pandas or Polars DataFrame")
         df = df.to_pandas()
+    if not df.columns.is_unique:
+        duplicates = df.columns[df.columns.duplicated()].unique().tolist()
+        raise ValueError(f"Duplicate GTF column names: {duplicates}")
     missing = [name for name in GTF_FIXED_COLUMNS if name not in df.columns]
     if missing:
         raise ValueError("DataFrame is missing required GTF column(s): %s" % ", ".join(missing))

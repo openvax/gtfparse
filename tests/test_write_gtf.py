@@ -212,6 +212,18 @@ def test_header_lines_are_written(tmp_path):
     assert_frame_equal(df, read_gtf(str(out_path)))
 
 
+@pytest.mark.parametrize("column", ["source", "gene_id"])
+def test_duplicate_columns_leave_existing_file_untouched(tmp_path, column):
+    path = tmp_path / "output.gtf"
+    df = _minimal_df(gene_id=["G1"])
+    write_gtf(df, path)
+    original = path.read_bytes()
+    df.insert(2, column, ["other"], allow_duplicates=True)
+    with pytest.raises(ValueError, match=f"Duplicate.*{column}"):
+        write_gtf(df, path)
+    assert path.read_bytes() == original
+
+
 def test_missing_required_column_raises(tmp_path):
     df = pd.DataFrame({"seqname": ["chr1"], "gene_id": ["G1"]})
     with pytest.raises(ValueError, match="missing required GTF column"):
