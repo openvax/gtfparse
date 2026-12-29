@@ -332,11 +332,12 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     """
     if not attribute_aliases:
         return result_df, {}, set()
-    columns_present = set(result_df.columns)
-    rename_map = {}
+    # current column name -> input column, so that a chain such as a -> b -> c
+    # never drops or renames an intermediate name which only exists on paper
+    sources = {column: column for column in result_df.columns}
     drop_aliases = []
     for alias, canonical in attribute_aliases.items():
-        if alias not in columns_present:
+        if alias not in sources:
             continue
         if alias in REQUIRED_COLUMNS or canonical in REQUIRED_COLUMNS:
             raise ValueError(
@@ -344,21 +345,18 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
             )
         if alias == canonical:
             continue
-        if canonical in columns_present:
+        source = sources.pop(alias)
+        if canonical in sources:
             logger.warning(
                 "Both alias column '%s' and canonical column '%s' are present; "
                 "dropping alias and keeping canonical values.",
                 alias,
                 canonical,
             )
-            drop_aliases.append(alias)
+            drop_aliases.append(source)
         else:
-            rename_map[alias] = canonical
-            # Reflect the rename in the running column set so a later
-            # alias mapping to the same canonical sees the collision
-            # instead of silently producing a duplicate-named column.
-            columns_present.discard(alias)
-            columns_present.add(canonical)
+            sources[canonical] = source
+    rename_map = {source: name for name, source in sources.items() if source != name}
     if drop_aliases:
         result_df = result_df.drop(columns=drop_aliases)
     if rename_map:
@@ -414,7 +412,8 @@ def _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcript
     if flag_incomplete_transcripts:
         expanded_usecols.update({"feature", "transcript_id"})
     if attribute_aliases:
-        for alias, canonical in attribute_aliases.items():
+        # reversed, so that a chain a -> b -> c also keeps a when c is requested
+        for alias, canonical in reversed(list(attribute_aliases.items())):
             if canonical in expanded_usecols:
                 expanded_usecols.add(alias)
     return expanded_usecols
