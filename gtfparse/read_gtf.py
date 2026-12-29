@@ -332,11 +332,13 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
     """
     if not attribute_aliases:
         return result_df, {}, set()
-    columns_present = set(result_df.columns)
+    occupied = set(result_df.columns)
     rename_map = {}
     drop_aliases = []
     for alias, canonical in attribute_aliases.items():
-        if alias not in columns_present:
+        # Only input columns can be renamed or dropped. A target created
+        # by another rule is reserved, but is never itself an alias source.
+        if alias not in result_df.columns:
             continue
         if alias in REQUIRED_COLUMNS or canonical in REQUIRED_COLUMNS:
             raise ValueError(
@@ -344,7 +346,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
             )
         if alias == canonical:
             continue
-        if canonical in columns_present:
+        if canonical in occupied:
             logger.warning(
                 "Both alias column '%s' and canonical column '%s' are present; "
                 "dropping alias and keeping canonical values.",
@@ -354,11 +356,7 @@ def _apply_attribute_aliases(result_df, attribute_aliases):
             drop_aliases.append(alias)
         else:
             rename_map[alias] = canonical
-            # Reflect the rename in the running column set so a later
-            # alias mapping to the same canonical sees the collision
-            # instead of silently producing a duplicate-named column.
-            columns_present.discard(alias)
-            columns_present.add(canonical)
+            occupied.add(canonical)
     if drop_aliases:
         result_df = result_df.drop(columns=drop_aliases)
     if rename_map:
@@ -547,7 +545,9 @@ def read_gtf(
         Maps alias attribute names onto canonical ones. After attributes
         are expanded into columns, each alias column is renamed to its
         canonical name when the canonical column is absent. If both are
-        present the alias is dropped and a warning is logged. Pass
+        present the alias is dropped and a warning is logged. Rules
+        apply once to original columns, so a chain a → b → c maps an
+        input containing only a to b. Pass
         `GENCODE_BIOTYPE_ALIASES` to normalize a GENCODE GTF's
         `gene_type`/`transcript_type` onto Ensembl's
         `gene_biotype`/`transcript_biotype`.

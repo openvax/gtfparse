@@ -15,6 +15,14 @@
 DEFAULT_REQUIRED_CODING_FEATURES = ("start_codon", "stop_codon")
 
 
+def feature_flag_columns(coding_feature, required_features):
+    """Map case-sensitive feature names to unambiguous output columns."""
+    flags = {name: f"has_{name.lower()}" for name in (coding_feature, *required_features)}
+    if len(set(flags.values())) != len(flags):
+        raise ValueError(f"Distinct feature names generate the same flag: {list(flags)}")
+    return flags
+
+
 def transcript_completeness(
     dataframe,
     *,
@@ -63,9 +71,9 @@ def transcript_completeness(
         raise ValueError("DataFrame must contain a 'feature' column")
 
     required_features = tuple(required_features)
-    coding_col = f"has_{coding_feature.lower()}"
-    feature_cols = [(feat, f"has_{feat.lower()}") for feat in required_features]
-    output_columns = [coding_col, *(col for _, col in feature_cols), "transcript_complete"]
+    flags = feature_flag_columns(coding_feature, required_features)
+    coding_col = flags[coding_feature]
+    output_columns = [*flags.values(), "transcript_complete"]
 
     if transcript_id_column not in dataframe.columns or len(dataframe) == 0:
         empty = pd.DataFrame(
@@ -93,9 +101,9 @@ def transcript_completeness(
 
     data = {coding_col: _has_feature(coding_feature)}
     all_required_present = pd.Series(True, index=unique_tids, dtype=bool)
-    for feat, col_name in feature_cols:
+    for feat in required_features:
         present = _has_feature(feat)
-        data[col_name] = present
+        data[flags[feat]] = present
         all_required_present &= present
 
     data["transcript_complete"] = (~data[coding_col]) | all_required_present.to_numpy()
@@ -150,7 +158,8 @@ def attach_transcript_completeness(
         dataframe = dataframe.to_pandas()
 
     required_features = tuple(required_features)
-    attach_columns = [*(f"has_{feat.lower()}" for feat in required_features), "transcript_complete"]
+    flags = feature_flag_columns(coding_feature, required_features)
+    attach_columns = [*(flags[feat] for feat in required_features), "transcript_complete"]
     collisions = set(attach_columns).intersection(dataframe.columns)
     if collisions:
         raise ValueError(f"Completeness flags would overwrite columns {sorted(collisions)}")
