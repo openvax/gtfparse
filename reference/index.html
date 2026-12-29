@@ -1567,7 +1567,9 @@ load all columns.</p>
             <p>Maps alias attribute names onto canonical ones. After attributes
 are expanded into columns, each alias column is renamed to its
 canonical name when the canonical column is absent. If both are
-present the alias is dropped and a warning is logged. Pass
+present the alias is dropped and a warning is logged. Rules
+apply once to original columns, so a chain a → b → c maps an
+input containing only a to b. Pass
 <code>GENCODE_BIOTYPE_ALIASES</code> to normalize a GENCODE GTF's
 <code>gene_type</code>/<code>transcript_type</code> onto Ensembl's
 <code>gene_biotype</code>/<code>transcript_biotype</code>.</p>
@@ -1698,7 +1700,7 @@ re-read to recover an equivalent DataFrame.</p>
               (<code>DataFrame or DataFrame</code>)
           –
           <div class="doc-md-description">
-            <p>Feature rows to write. Must contain the fixed GTF columns
+            <p>Feature rows with unique column names. Must contain the fixed GTF columns
 (seqname, source, feature, start, end, score, strand, frame).
 Any additional column is written as an attribute, except a column
 literally named <code>attribute</code>, which is treated as a pre-formatted
