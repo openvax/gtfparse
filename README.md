@@ -85,6 +85,15 @@ The development installer uses `python` from the active environment. Set
 `PYTHON=/path/to/python ./develop.sh` to select an interpreter explicitly;
 additional arguments are passed to pip.
 
+### Verify a release
+
+Activate a repository-local development environment and run `./deploy.sh --dry-run`.
+It runs lint and tests, then builds a source archive and wheel into a fresh directory
+under `dist/`. CI and the release script both run `./scripts/check_wheel.sh path/to/package.whl`.
+This installs the wheel with base dependencies, runs `pip check`, verifies the imported
+file and version, and reads a small test fixture outside the checkout. Run `./deploy.sh`
+without the flag only when ready to publish the artifacts it checks.
+
 ## License
 
 Apache 2.0; see [LICENSE](LICENSE).

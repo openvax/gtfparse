@@ -1,4 +1,5 @@
 include lint.sh test.sh
+include scripts/check_wheel.sh
 recursive-include tests *.py
 recursive-include tests/data *.gtf *.gtf.gz
 recursive-include benchmarks *.py *.md *.json
