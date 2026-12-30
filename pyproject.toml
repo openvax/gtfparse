@@ -32,6 +32,8 @@ dependencies = [
 [project.optional-dependencies]
 polars = ["polars>=0.20.31"]
 dev = [
+    "build",
+    "twine",
     "pytest",
     "pytest-cov",
     "ruff",
