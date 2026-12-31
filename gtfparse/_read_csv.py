@@ -126,11 +126,12 @@ def read_fixed_columns_table(source):
     return table
 
 
-def filter_table_features(table, features):
-    """Filter a PyArrow GTF table to rows whose feature is in ``features``."""
+def filter_table_features(table, features, *, exclude=False):
+    """Keep rows with the specified features, or their complement when excluding."""
     feature_set = {features} if isinstance(features, str) else set(features)
     values = pa.array(sorted(feature_set), type=pa.string())
-    return table.filter(pc.is_in(table["feature"], value_set=values))
+    mask = pc.is_in(table["feature"], value_set=values)
+    return table.filter(pc.invert(mask) if exclude else mask)
 
 
 def table_to_pandas(table):

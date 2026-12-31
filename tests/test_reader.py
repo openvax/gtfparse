@@ -83,7 +83,7 @@ def test_gzip_detected_from_contents_and_caller_stream_stays_open(tmp_path):
     assert not stream.closed
 
 
-@pytest.mark.parametrize("text", ["", "#header\n", " \n\n"])
+@pytest.mark.parametrize("text", ["", "#", "#header\n", " \n\n"])
 def test_empty_input_is_package_error(text):
     events = []
     with pytest.raises(ParsingError):
