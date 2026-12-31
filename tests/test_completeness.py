@@ -270,3 +270,55 @@ def test_read_gtf_features_completeness_with_usecols_aliases_and_progress():
         "T_COMPLETE": True,
         "T_NONCODING": True,
     }
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [{"coding": "CDS"}, {"start": "start_codon", "stop": "stop_codon"}],
+)
+@pytest.mark.parametrize(
+    "features", [{"transcript"}, {"transcript", "CDS", "start_codon", "stop_codon"}]
+)
+def test_filtered_completeness_uses_converted_features(labels, features):
+    source = MIXED_COMPLETENESS_GTF
+    for raw, converted in labels.items():
+        source = source.replace(f"\t{converted}\t", f"\t{raw}\t")
+    actual = read_gtf(
+        StringIO(source),
+        features=features,
+        column_converters={"feature": lambda value: labels.get(value, value)},
+        flag_incomplete_transcripts=True,
+    )
+    # A converted label can supply evidence without selecting that row for output.
+    assert set(actual.feature) == features - set(labels.values())
+    transcripts = actual.loc[actual.feature == "transcript"].set_index("transcript_id")
+    assert transcripts.transcript_complete.to_dict() == {
+        "T_COMPLETE": True,
+        "T_NO_STOP": False,
+        "T_NONCODING": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "exon_id, other_id, other_feature",
+    [
+        ("tx", "transcript_id", "CDS"),
+        ("transcript_id", "tx", "CDS"),
+        ("tx", "transcript_id", "transcript"),
+        ("tx", "preferred", "CDS"),
+    ],
+)
+def test_filtered_completeness_resolves_transcript_aliases_across_rows(
+    exon_id, other_id, other_feature
+):
+    source = (
+        f'1\tsrc\texon\t1\t12\t.\t+\t.\t{exon_id} "t";\n'
+        f'1\tsrc\t{other_feature}\t1\t12\t.\t+\t.\t{other_id} "t"; hidden "x";\n'
+    )
+    options = {
+        "attribute_aliases": {"preferred": "transcript_id", "tx": "transcript_id"},
+        "flag_incomplete_transcripts": True,
+    }
+    full = read_gtf(StringIO(source), **options)
+    exon = read_gtf(StringIO(source), features="exon", **options)
+    pd.testing.assert_frame_equal(exon, full.iloc[:1].drop(columns="hidden"))

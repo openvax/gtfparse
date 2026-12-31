@@ -535,7 +535,7 @@ def read_gtf(
         load all columns.
 
     features : set of str or None
-        Drop rows which aren't one of the features in the supplied set
+        Select rows by their original feature names before column conversions.
 
     result_type : One of 'pandas', 'dict', or 'polars' (requires the optional extra)
         Return a pandas DataFrame by default. Polars output requires
@@ -566,7 +566,9 @@ def read_gtf(
         ``transcript_complete``. A transcript with ``CDS`` rows is complete
         when both ``start_codon`` and ``stop_codon`` rows are present;
         non-coding transcripts (without ``CDS``) are marked complete; rows
-        without a ``transcript_id`` receive ``pd.NA``. Requires
+        without a ``transcript_id`` receive ``pd.NA``. Flags use converted feature
+        names and transcript identifiers across the file, including rows
+        excluded by ``features``. Requires
         ``expand_attribute_column=True``. Defaults to False.
 
     progress_callback : callable, optional
@@ -601,36 +603,52 @@ def read_gtf(
     # usecols filter still narrows the result down to the canonical name.
     parse_usecols = _expand_parse_usecols(usecols, attribute_aliases, flag_incomplete_transcripts)
 
-    completeness_features = frozenset(("CDS", *DEFAULT_REQUIRED_CODING_FEATURES))
-    extra_completeness_features = (
-        completeness_features - features
-        if expand_attribute_column and flag_incomplete_transcripts and features is not None
-        else frozenset()
-    )
     extra_completeness_df = None
-
-    if extra_completeness_features:
+    if flag_incomplete_transcripts and features is not None:
         from ._read_csv import filter_table_features, read_fixed_columns_table, table_to_pandas
 
+        tx_cols = {"transcript_id"}
+        for alias, canonical in (attribute_aliases or {}).items():
+            if canonical == "transcript_id" and alias not in REQUIRED_COLUMNS:
+                tx_cols.add(alias)
+        # Any omitted feature could convert to CDS or a codon. Likewise, a
+        # canonical ID anywhere in the input takes precedence over an alias.
+        inspect_all_omitted = (
+            "feature" in (column_converters or {})
+            or "feature" in (column_cast_types or {})
+            or len(tx_cols) > 1
+        )
+        missing_features = {"CDS", *DEFAULT_REQUIRED_CODING_FEATURES} - features
         if progress_callback is not None:
             progress_callback("read", 0, None)
         table = read_fixed_columns_table(filepath_or_buffer)
         kept_table = filter_table_features(table, features)
-        extra_table = filter_table_features(table, extra_completeness_features)
+        extra_table = None
+        if inspect_all_omitted or missing_features:
+            extra_table = filter_table_features(
+                table.select(["feature", "attribute"]),
+                features if inspect_all_omitted else missing_features,
+                exclude=inspect_all_omitted,
+            )
         del table
         result_df = table_to_pandas(kept_table)
         del kept_table
         if progress_callback is not None:
             progress_callback("read", len(result_df), len(result_df))
         result_df = _expand_df_attributes(result_df, parse_usecols, progress_callback)
-        if len(extra_table):
-            extra_df = table_to_pandas(extra_table.select(["feature", "attribute"]))
-            tx_cols = {"transcript_id"}
-            if attribute_aliases:
-                for alias, canonical in attribute_aliases.items():
-                    if canonical == "transcript_id" and alias not in REQUIRED_COLUMNS:
-                        tx_cols.add(alias)
-            extra_completeness_df = _expand_df_attributes(extra_df, tx_cols, progress_callback=None)
+        if (
+            extra_table is not None
+            and len(extra_table)
+            and not tx_cols.isdisjoint(result_df.columns)
+        ):
+            extra_completeness_df = _expand_df_attributes(
+                table_to_pandas(extra_table), tx_cols, progress_callback=None
+            )
+            # Resolve aliases once using all observed ID columns. Missing
+            # attribute values have the same empty string as in a full read.
+            for name in tx_cols.intersection(extra_completeness_df.columns):
+                if name not in result_df:
+                    result_df[name] = ""
         del extra_table
     elif expand_attribute_column:
         result_df = parse_gtf_and_expand_attributes(
@@ -681,39 +699,24 @@ def read_gtf(
         result_df = _infer_biotype_from_source(result_df)
 
     if flag_incomplete_transcripts:
-        if extra_completeness_df is not None and "transcript_id" in result_df.columns:
+        if extra_completeness_df is not None:
+            extra_completeness_df = extra_completeness_df.rename(columns=renames)
+        if (
+            extra_completeness_df is not None
+            and "transcript_id" in extra_completeness_df
+            and "transcript_id" in result_df
+        ):
             import pandas as pd
 
-            tx_aliases = (
-                {k: v for k, v in attribute_aliases.items() if v == "transcript_id"}
-                if attribute_aliases
-                else None
+            columns = ["feature", "transcript_id"]
+            extra = _apply_column_conversions(
+                extra_completeness_df[columns].copy(),
+                {k: v for k, v in resolved_converters.items() if k in columns},
+                {k: v for k, v in resolved_cast_types.items() if k in columns},
             )
-            extra_completeness_df, extra_renames, extra_dropped = _apply_attribute_aliases(
-                extra_completeness_df, tx_aliases
+            summary = transcript_completeness(
+                pd.concat([result_df[columns], extra], ignore_index=True)
             )
-            extra_cols = set(extra_completeness_df.columns)
-            extra_converters = {
-                k: v
-                for k, v in _resolve_conversion_targets(
-                    column_converters, extra_cols, extra_renames, extra_dropped
-                ).items()
-                if k in extra_cols
-            }
-            extra_casts = {
-                k: v
-                for k, v in _resolve_conversion_targets(
-                    column_cast_types, extra_cols, extra_renames, extra_dropped
-                ).items()
-                if k in extra_cols
-            }
-            extra_completeness_df = _apply_column_conversions(
-                extra_completeness_df, extra_converters, extra_casts
-            )
-            frames = [result_df[["feature", "transcript_id"]]]
-            if "transcript_id" in extra_completeness_df.columns:
-                frames.append(extra_completeness_df[["feature", "transcript_id"]])
-            summary = transcript_completeness(pd.concat(frames, ignore_index=True))
             result_df = attach_transcript_completeness(result_df, completeness=summary)
         else:
             result_df = attach_transcript_completeness(result_df)
