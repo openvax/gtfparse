@@ -1543,7 +1543,7 @@ load all columns.</p>
 )
           –
           <div class="doc-md-description">
-            <p>Drop rows which aren't one of the features in the supplied set</p>
+            <p>Select rows by their original feature names before column conversions.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -1602,7 +1602,9 @@ nullable boolean columns <code>has_start_codon</code>, <code>has_stop_codon</cod
 <code>transcript_complete</code>. A transcript with <code>CDS</code> rows is complete
 when both <code>start_codon</code> and <code>stop_codon</code> rows are present;
 non-coding transcripts (without <code>CDS</code>) are marked complete; rows
-without a <code>transcript_id</code> receive <code>pd.NA</code>. Requires
+without a <code>transcript_id</code> receive <code>pd.NA</code>. Flags use converted feature
+names and transcript identifiers across the file, including rows
+excluded by <code>features</code>. Requires
 <code>expand_attribute_column=True</code>. Defaults to False.</p>
           </div>
         </li>
