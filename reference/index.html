@@ -1221,7 +1221,7 @@ Install <code>gtfparse[polars]</code> to use this compatibility adapter.</p>
 
 
 <a href="#gtfparse.read_gtf.parse_gtf" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">split_attributes</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">fix_quotes_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">split_attributes</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">fix_quotes_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">seqnames</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">transcript_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attribute_filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">normalize_seqnames</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">strip_ensembl_versions</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -1252,7 +1252,7 @@ key/value pairs of each row's attribute field kept intact.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>features</code></b>
-              (<code>set of str or None</code>, default:
+              (<code>str or iterable of str or None</code>, default:
                   <code>None</code>
 )
           –
@@ -1268,6 +1268,83 @@ key/value pairs of each row's attribute field kept intact.</p>
           –
           <div class="doc-md-description">
             <p>Legacy semicolon cleanup for these columns; disabled by default.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>seqnames</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>seqname</code> (chromosome/contig) matches.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_names</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>gene_name</code> attribute matches.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_ids</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>gene_id</code> attribute matches. Ensembl version
+suffixes (<code>.N</code>) are normalized when <code>strip_ensembl_versions=True</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>transcript_ids</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>transcript_id</code> attribute matches. Ensembl
+version suffixes (<code>.N</code>) are normalized when
+<code>strip_ensembl_versions=True</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>attribute_filters</code></b>
+              (<code>mapping of str -&gt; (str or iterable of str)</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>General raw-attribute pushdown filter mapping attribute keys to
+allowed values. Matches rows where any occurrence of each key matches.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>normalize_seqnames</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>When True, normalize <code>chr</code> prefixes and mitochondrial aliases
+(<code>MT</code>/<code>M</code>/<code>chrM</code>/<code>chrMT</code>) for <code>seqnames</code>. Defaults to False.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>strip_ensembl_versions</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>True</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>When True (default), ignore Ensembl <code>.&lt;digits&gt;</code> version suffixes
+(while preserving <code>_PAR_Y</code>) when matching <code>gene_id</code> and
+<code>transcript_id</code> filters.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -1388,7 +1465,7 @@ while this function remains.</p>
 
 
 <a href="#gtfparse.read_gtf.parse_gtf_and_expand_attributes" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf_and_expand_attributes</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">restrict_attribute_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf_and_expand_attributes</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">restrict_attribute_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">seqnames</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">transcript_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attribute_filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">normalize_seqnames</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">strip_ensembl_versions</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -1423,12 +1500,68 @@ values for each row (using empty strings for rows where the key didn't occur).</
         </li>
         <li class="doc-section-item field-body">
             <b><code>features</code></b>
-              (<code><span title="set">set</span> or None</code>, default:
+              (<code>str or iterable of str or None</code>, default:
                   <code>None</code>
 )
           –
           <div class="doc-md-description">
-            <p>Ignore entries which don't correspond to one of the supplied features</p>
+            <p>Ignore entries which don't correspond to one of the supplied features.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>seqnames</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_names</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_ids</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>transcript_ids</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>attribute_filters</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>normalize_seqnames</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Normalize <code>chr</code> prefixes and mitochondrial aliases for <code>seqnames</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>strip_ensembl_versions</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>True</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Ignore Ensembl <code>.&lt;digits&gt;</code> version suffixes for <code>gene_id</code> and
+<code>transcript_id</code> filters. Defaults to True.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -1456,7 +1589,7 @@ values for each row (using empty strings for rows where the key didn't occur).</
 
 
 <a href="#gtfparse.read_gtf.read_gtf" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">read_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">expand_attribute_column</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">infer_biotype_column</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">column_converters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">column_cast_types</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">usecols</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">result_type</span><span class="o">=</span><span class="s1">'pandas'</span><span class="p">,</span> <span class="n">attribute_aliases</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cast_version_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">flag_incomplete_transcripts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">read_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">expand_attribute_column</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">infer_biotype_column</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">column_converters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">column_cast_types</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">usecols</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">result_type</span><span class="o">=</span><span class="s1">'pandas'</span><span class="p">,</span> <span class="n">attribute_aliases</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cast_version_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">seqnames</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">transcript_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attribute_filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">normalize_seqnames</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">strip_ensembl_versions</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">flag_incomplete_transcripts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -1538,12 +1671,14 @@ load all columns.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>features</code></b>
-              (<code>set of str or None</code>, default:
+              (<code>str or iterable of str or None</code>, default:
                   <code>None</code>
 )
           –
           <div class="doc-md-description">
-            <p>Select rows by their original feature names before column conversions.</p>
+            <p>Select rows by their original feature names before column conversions.
+Pushed down into raw-byte GTF reading to skip PyArrow CSV parsing and
+attribute expansion on discarded rows.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -1591,6 +1726,88 @@ False to skip all automatic version casts.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>seqnames</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Select rows by their original <code>seqname</code> (chromosome or contig)
+before column conversions, pushed down into raw-byte GTF reading.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_names</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Select rows whose raw <code>gene_name</code> attribute matches, pushed down
+into raw-byte GTF reading.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_ids</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Select rows whose raw <code>gene_id</code> attribute matches, pushed down into
+raw-byte GTF reading. Ensembl <code>.&lt;digits&gt;</code> version suffixes are
+normalized when <code>strip_ensembl_versions=True</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>transcript_ids</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Select rows whose raw <code>transcript_id</code> attribute matches, pushed down
+into raw-byte GTF reading. Ensembl <code>.&lt;digits&gt;</code> version suffixes are
+normalized when <code>strip_ensembl_versions=True</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>attribute_filters</code></b>
+              (<code>mapping of str -&gt; (str or iterable of str)</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>General raw-attribute pushdown filter mapping attribute keys to
+allowed values before aliasing and column conversions. Multiple
+predicates combine with logical AND; repeated attributes on a row
+match if any occurrence is in the requested set.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>normalize_seqnames</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>When True, match <code>seqnames</code> across <code>chr</code>/<code>Chr</code> prefix and
+mitochondrial (<code>MT</code>/<code>M</code>/<code>chrM</code>/<code>chrMT</code>) spelling variants.
+Defaults to False.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>strip_ensembl_versions</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>True</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>When True (default), normalize Ensembl <code>.&lt;digits&gt;</code> version suffixes
+(preserving <code>_PAR_Y</code>) for <code>gene_id</code> and <code>transcript_id</code> filters.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>flag_incomplete_transcripts</code></b>
               (<code><span title="bool">bool</span></code>, default:
                   <code>False</code>
@@ -1603,8 +1820,8 @@ nullable boolean columns <code>has_start_codon</code>, <code>has_stop_codon</cod
 when both <code>start_codon</code> and <code>stop_codon</code> rows are present;
 non-coding transcripts (without <code>CDS</code>) are marked complete; rows
 without a <code>transcript_id</code> receive <code>pd.NA</code>. Flags use converted feature
-names and transcript identifiers across the file, including rows
-excluded by <code>features</code>. Requires
+names and transcript identifiers across the retained rows, including
+rows excluded by <code>features</code>. Requires
 <code>expand_attribute_column=True</code>. Defaults to False.</p>
           </div>
         </li>
@@ -1764,7 +1981,7 @@ its round-trip guarantees. Empty and missing attributes are both omitted.</p>
 
 
 <a href="#gtfparse.parse_gtf" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">split_attributes</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">fix_quotes_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">split_attributes</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">fix_quotes_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">seqnames</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">transcript_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attribute_filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">normalize_seqnames</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">strip_ensembl_versions</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -1795,7 +2012,7 @@ key/value pairs of each row's attribute field kept intact.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>features</code></b>
-              (<code>set of str or None</code>, default:
+              (<code>str or iterable of str or None</code>, default:
                   <code>None</code>
 )
           –
@@ -1811,6 +2028,83 @@ key/value pairs of each row's attribute field kept intact.</p>
           –
           <div class="doc-md-description">
             <p>Legacy semicolon cleanup for these columns; disabled by default.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>seqnames</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>seqname</code> (chromosome/contig) matches.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_names</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>gene_name</code> attribute matches.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_ids</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>gene_id</code> attribute matches. Ensembl version
+suffixes (<code>.N</code>) are normalized when <code>strip_ensembl_versions=True</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>transcript_ids</code></b>
+              (<code>str or iterable of str or None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep only rows whose <code>transcript_id</code> attribute matches. Ensembl
+version suffixes (<code>.N</code>) are normalized when
+<code>strip_ensembl_versions=True</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>attribute_filters</code></b>
+              (<code>mapping of str -&gt; (str or iterable of str)</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>General raw-attribute pushdown filter mapping attribute keys to
+allowed values. Matches rows where any occurrence of each key matches.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>normalize_seqnames</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>When True, normalize <code>chr</code> prefixes and mitochondrial aliases
+(<code>MT</code>/<code>M</code>/<code>chrM</code>/<code>chrMT</code>) for <code>seqnames</code>. Defaults to False.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>strip_ensembl_versions</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>True</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>When True (default), ignore Ensembl <code>.&lt;digits&gt;</code> version suffixes
+(while preserving <code>_PAR_Y</code>) when matching <code>gene_id</code> and
+<code>transcript_id</code> filters.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -1863,7 +2157,7 @@ plus <code>attribute_split</code> when requested.</p>
 
 
 <a href="#gtfparse.parse_gtf_and_expand_attributes" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf_and_expand_attributes</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">restrict_attribute_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">parse_gtf_and_expand_attributes</span><span class="p">(</span><span class="n">filepath_or_buffer</span><span class="p">,</span> <span class="n">restrict_attribute_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">seqnames</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">gene_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">transcript_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attribute_filters</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">normalize_seqnames</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">strip_ensembl_versions</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">progress_callback</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -1898,12 +2192,68 @@ values for each row (using empty strings for rows where the key didn't occur).</
         </li>
         <li class="doc-section-item field-body">
             <b><code>features</code></b>
-              (<code><span title="set">set</span> or None</code>, default:
+              (<code>str or iterable of str or None</code>, default:
                   <code>None</code>
 )
           –
           <div class="doc-md-description">
-            <p>Ignore entries which don't correspond to one of the supplied features</p>
+            <p>Ignore entries which don't correspond to one of the supplied features.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>seqnames</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_names</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>gene_ids</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>transcript_ids</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>attribute_filters</code></b>
+          –
+          <div class="doc-md-description">
+            <p>Optional predicate-pushdown filters applied while streaming raw GTF lines.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>normalize_seqnames</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Normalize <code>chr</code> prefixes and mitochondrial aliases for <code>seqnames</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>strip_ensembl_versions</code></b>
+              (<code><span title="bool">bool</span></code>, default:
+                  <code>True</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Ignore Ensembl <code>.&lt;digits&gt;</code> version suffixes for <code>gene_id</code> and
+<code>transcript_id</code> filters. Defaults to True.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
