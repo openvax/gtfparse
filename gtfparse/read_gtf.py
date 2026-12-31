@@ -24,6 +24,7 @@ from .completeness import (
     attach_transcript_completeness,
     transcript_completeness,
 )
+from .filters import GtfRowFilter, build_row_filter, filter_dataframe_rows
 from .parsing_error import ParsingError
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,13 @@ def parse_gtf(
     features=None,
     fix_quotes_columns=None,
     *,
+    seqnames=None,
+    gene_names=None,
+    gene_ids=None,
+    transcript_ids=None,
+    attribute_filters=None,
+    normalize_seqnames=False,
+    strip_ensembl_versions=True,
     progress_callback=None,
 ):
     """Read the fixed GTF columns, preserving raw attribute text.
@@ -113,11 +121,39 @@ def parse_gtf(
         If True, add an ``attribute_split`` list column with the quoted
         key/value pairs of each row's attribute field kept intact.
 
-    features : set of str or None
+    features : str or iterable of str or None
         Keep only rows whose ``feature`` is in this set.
 
     fix_quotes_columns : list of str or None
         Legacy semicolon cleanup for these columns; disabled by default.
+
+    seqnames : str or iterable of str or None, optional
+        Keep only rows whose ``seqname`` (chromosome/contig) matches.
+
+    gene_names : str or iterable of str or None, optional
+        Keep only rows whose ``gene_name`` attribute matches.
+
+    gene_ids : str or iterable of str or None, optional
+        Keep only rows whose ``gene_id`` attribute matches. Ensembl version
+        suffixes (``.N``) are normalized when ``strip_ensembl_versions=True``.
+
+    transcript_ids : str or iterable of str or None, optional
+        Keep only rows whose ``transcript_id`` attribute matches. Ensembl
+        version suffixes (``.N``) are normalized when
+        ``strip_ensembl_versions=True``.
+
+    attribute_filters : mapping of str -> (str or iterable of str), optional
+        General raw-attribute pushdown filter mapping attribute keys to
+        allowed values. Matches rows where any occurrence of each key matches.
+
+    normalize_seqnames : bool, optional
+        When True, normalize ``chr`` prefixes and mitochondrial aliases
+        (``MT``/``M``/``chrM``/``chrMT``) for ``seqnames``. Defaults to False.
+
+    strip_ensembl_versions : bool, optional
+        When True (default), ignore Ensembl ``.<digits>`` version suffixes
+        (while preserving ``_PAR_Y``) when matching ``gene_id`` and
+        ``transcript_id`` filters.
 
     progress_callback : callable, optional
         Follows read_gtf's callback contract and emits only the ``read`` stage.
@@ -135,23 +171,59 @@ def parse_gtf(
     """
     from ._read_csv import read_fixed_columns
 
+    row_filter = build_row_filter(
+        features=features,
+        seqnames=seqnames,
+        gene_names=gene_names,
+        gene_ids=gene_ids,
+        transcript_ids=transcript_ids,
+        attribute_filters=attribute_filters,
+        normalize_seqnames=normalize_seqnames,
+        strip_ensembl_versions=strip_ensembl_versions,
+    )
     if progress_callback is not None:
         progress_callback("read", 0, None)
-    if features is not None:
-        features = {features} if isinstance(features, str) else set(features)
-    # Apply the normal filter before conversion so discarded null coordinates
-    # do not change the retained columns' integer dtypes. Opt-in quote cleanup
-    # can change feature names, so preserve its order ahead of filtering.
-    read_features = None if fix_quotes_columns else features
-    df = read_fixed_columns(filepath_or_buffer, features=read_features)
+
+    fix_cols = set(fix_quotes_columns) if fix_quotes_columns else set()
+    pushdown_filter: GtfRowFilter | None = row_filter
+    deferred_filter: GtfRowFilter | None = None
+    if row_filter is not None and fix_cols:
+        # Opt-in quote cleanup can mutate targeted fixed columns or raw
+        # attributes, so defer any predicate touching a cleaned column.
+        push_seqnames = None if "seqname" in fix_cols else row_filter.seqnames
+        push_features = None if "feature" in fix_cols else row_filter.features
+        push_attrs = () if "attribute" in fix_cols else row_filter.attribute_filters
+        defer_seqnames = row_filter.seqnames if "seqname" in fix_cols else None
+        defer_features = row_filter.features if "feature" in fix_cols else None
+        defer_attrs = row_filter.attribute_filters if "attribute" in fix_cols else ()
+        pushdown_filter = (
+            GtfRowFilter(
+                seqnames=push_seqnames,
+                features=push_features,
+                attribute_filters=push_attrs,
+            )
+            if (push_seqnames is not None or push_features is not None or push_attrs)
+            else None
+        )
+        deferred_filter = (
+            GtfRowFilter(
+                seqnames=defer_seqnames,
+                features=defer_features,
+                attribute_filters=defer_attrs,
+            )
+            if (defer_seqnames is not None or defer_features is not None or defer_attrs)
+            else None
+        )
+
+    df = read_fixed_columns(filepath_or_buffer, row_filter=pushdown_filter)
     for name in fix_quotes_columns or ():
         df[name] = (
             df[name]
             .str.replace(';"', '"', n=1, regex=False)
             .str.replace(";-", "-", n=1, regex=False)
         )
-    if features is not None and fix_quotes_columns:
-        df = df.loc[df["feature"].isin(features)].reset_index(drop=True)
+    if deferred_filter is not None:
+        df = filter_dataframe_rows(df, deferred_filter)
     if split_attributes:
         df["attribute_split"] = df["attribute"].str.findall(ATTRIBUTE_PATTERN)
     if progress_callback is not None:
@@ -282,7 +354,18 @@ def _expand_df_attributes(df, restrict_attribute_columns, progress_callback):
 
 
 def parse_gtf_and_expand_attributes(
-    filepath_or_buffer, restrict_attribute_columns=None, features=None, *, progress_callback=None
+    filepath_or_buffer,
+    restrict_attribute_columns=None,
+    features=None,
+    *,
+    seqnames=None,
+    gene_names=None,
+    gene_ids=None,
+    transcript_ids=None,
+    attribute_filters=None,
+    normalize_seqnames=False,
+    strip_ensembl_versions=True,
+    progress_callback=None,
 ):
     """
     Parse a GTF into a pandas DataFrame and then expand
@@ -300,8 +383,18 @@ def parse_gtf_and_expand_attributes(
     restrict_attribute_columns : list/set of str or None
         If given, then only use these attribute columns.
 
-    features : set or None
-        Ignore entries which don't correspond to one of the supplied features
+    features : str or iterable of str or None
+        Ignore entries which don't correspond to one of the supplied features.
+
+    seqnames, gene_names, gene_ids, transcript_ids, attribute_filters
+        Optional predicate-pushdown filters applied while streaming raw GTF lines.
+
+    normalize_seqnames : bool, optional
+        Normalize ``chr`` prefixes and mitochondrial aliases for ``seqnames``.
+
+    strip_ensembl_versions : bool, optional
+        Ignore Ensembl ``.<digits>`` version suffixes for ``gene_id`` and
+        ``transcript_id`` filters. Defaults to True.
 
     progress_callback : callable, optional
         Follows read_gtf's callback contract, emitting read and attributes stages.
@@ -310,6 +403,13 @@ def parse_gtf_and_expand_attributes(
         filepath_or_buffer=filepath_or_buffer,
         features=features,
         split_attributes=False,
+        seqnames=seqnames,
+        gene_names=gene_names,
+        gene_ids=gene_ids,
+        transcript_ids=transcript_ids,
+        attribute_filters=attribute_filters,
+        normalize_seqnames=normalize_seqnames,
+        strip_ensembl_versions=strip_ensembl_versions,
         progress_callback=progress_callback,
     )
     return _expand_df_attributes(df, restrict_attribute_columns, progress_callback)
@@ -496,6 +596,13 @@ def read_gtf(
     attribute_aliases=None,
     cast_version_columns=True,
     *,
+    seqnames=None,
+    gene_names=None,
+    gene_ids=None,
+    transcript_ids=None,
+    attribute_filters=None,
+    normalize_seqnames=False,
+    strip_ensembl_versions=True,
     flag_incomplete_transcripts=False,
     progress_callback=None,
 ):
@@ -534,8 +641,10 @@ def read_gtf(
         Restrict which columns are loaded to the give set. If None, then
         load all columns.
 
-    features : set of str or None
+    features : str or iterable of str or None
         Select rows by their original feature names before column conversions.
+        Pushed down into raw-byte GTF reading to skip PyArrow CSV parsing and
+        attribute expansion on discarded rows.
 
     result_type : One of 'pandas', 'dict', or 'polars' (requires the optional extra)
         Return a pandas DataFrame by default. Polars output requires
@@ -560,6 +669,39 @@ def read_gtf(
         `column_cast_types` take precedence for their columns. Set to
         False to skip all automatic version casts.
 
+    seqnames : str or iterable of str or None, optional
+        Select rows by their original ``seqname`` (chromosome or contig)
+        before column conversions, pushed down into raw-byte GTF reading.
+
+    gene_names : str or iterable of str or None, optional
+        Select rows whose raw ``gene_name`` attribute matches, pushed down
+        into raw-byte GTF reading.
+
+    gene_ids : str or iterable of str or None, optional
+        Select rows whose raw ``gene_id`` attribute matches, pushed down into
+        raw-byte GTF reading. Ensembl ``.<digits>`` version suffixes are
+        normalized when ``strip_ensembl_versions=True``.
+
+    transcript_ids : str or iterable of str or None, optional
+        Select rows whose raw ``transcript_id`` attribute matches, pushed down
+        into raw-byte GTF reading. Ensembl ``.<digits>`` version suffixes are
+        normalized when ``strip_ensembl_versions=True``.
+
+    attribute_filters : mapping of str -> (str or iterable of str), optional
+        General raw-attribute pushdown filter mapping attribute keys to
+        allowed values before aliasing and column conversions. Multiple
+        predicates combine with logical AND; repeated attributes on a row
+        match if any occurrence is in the requested set.
+
+    normalize_seqnames : bool, optional
+        When True, match ``seqnames`` across ``chr``/``Chr`` prefix and
+        mitochondrial (``MT``/``M``/``chrM``/``chrMT``) spelling variants.
+        Defaults to False.
+
+    strip_ensembl_versions : bool, optional
+        When True (default), normalize Ensembl ``.<digits>`` version suffixes
+        (preserving ``_PAR_Y``) for ``gene_id`` and ``transcript_id`` filters.
+
     flag_incomplete_transcripts : bool, optional
         When True, aggregate over rows sharing ``transcript_id`` and attach
         nullable boolean columns ``has_start_codon``, ``has_stop_codon``, and
@@ -567,8 +709,8 @@ def read_gtf(
         when both ``start_codon`` and ``stop_codon`` rows are present;
         non-coding transcripts (without ``CDS``) are marked complete; rows
         without a ``transcript_id`` receive ``pd.NA``. Flags use converted feature
-        names and transcript identifiers across the file, including rows
-        excluded by ``features``. Requires
+        names and transcript identifiers across the retained rows, including
+        rows excluded by ``features``. Requires
         ``expand_attribute_column=True``. Defaults to False.
 
     progress_callback : callable, optional
@@ -596,6 +738,19 @@ def read_gtf(
     if features is not None:
         features = {features} if isinstance(features, str) else set(features)
 
+    # Validate and materialize all row-filter predicates (including one-shot
+    # iterators) before emitting progress events or touching the input stream.
+    row_filter = build_row_filter(
+        features=features,
+        seqnames=seqnames,
+        gene_names=gene_names,
+        gene_ids=gene_ids,
+        transcript_ids=transcript_ids,
+        attribute_filters=attribute_filters,
+        normalize_seqnames=normalize_seqnames,
+        strip_ensembl_versions=strip_ensembl_versions,
+    )
+
     # If usecols asks for a canonical column that's only present in the
     # GTF under an alias name, expand the parse-time column filter to
     # also pull the alias through — otherwise it gets dropped at parse
@@ -619,9 +774,17 @@ def read_gtf(
             or len(tx_cols) > 1
         )
         missing_features = {"CDS", *DEFAULT_REQUIRED_CODING_FEATURES} - features
+        completeness_filter = row_filter.without_features() if row_filter is not None else None
+        if not inspect_all_omitted:
+            needed_features = features | {"CDS", *DEFAULT_REQUIRED_CODING_FEATURES}
+            completeness_filter = (
+                completeness_filter.with_features(needed_features)
+                if completeness_filter is not None
+                else build_row_filter(features=needed_features)
+            )
         if progress_callback is not None:
             progress_callback("read", 0, None)
-        table = read_fixed_columns_table(filepath_or_buffer)
+        table = read_fixed_columns_table(filepath_or_buffer, row_filter=completeness_filter)
         kept_table = filter_table_features(table, features)
         extra_table = None
         if inspect_all_omitted or missing_features:
@@ -651,22 +814,25 @@ def read_gtf(
                     result_df[name] = ""
         del extra_table
     elif expand_attribute_column:
-        result_df = parse_gtf_and_expand_attributes(
-            filepath_or_buffer,
-            restrict_attribute_columns=parse_usecols,
-            features=features,
-            progress_callback=progress_callback,
-        )
+        from ._read_csv import read_fixed_columns
+
+        if progress_callback is not None:
+            progress_callback("read", 0, None)
+        result_df = read_fixed_columns(filepath_or_buffer, row_filter=row_filter)
+        if progress_callback is not None:
+            progress_callback("read", len(result_df), len(result_df))
+        result_df = _expand_df_attributes(result_df, parse_usecols, progress_callback)
     else:
+        from ._read_csv import read_fixed_columns
+
         # When the caller opts out of attribute expansion they want the raw
         # 'attribute' column verbatim — no need to also produce the
         # 'attribute_split' helper that parse_gtf adds by default.
-        result_df = parse_gtf(
-            filepath_or_buffer,
-            features=features,
-            split_attributes=False,
-            progress_callback=progress_callback,
-        )
+        if progress_callback is not None:
+            progress_callback("read", 0, None)
+        result_df = read_fixed_columns(filepath_or_buffer, row_filter=row_filter)
+        if progress_callback is not None:
+            progress_callback("read", len(result_df), len(result_df))
 
     if progress_callback is not None:
         progress_callback("convert", 0, None)
