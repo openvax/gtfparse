@@ -381,14 +381,36 @@ def test_completeness_parse_gtf_and_fix_quotes_with_row_filters():
         '1\tsrc\texon\t21\t30\t.\t+\t.\tnote "unterminated; gene_name "TP53"; biotype "protein_coding";\n'
         '1\tsrc\texon\t31\t40\t.\t+\t.\tgene_id "G4"; gene_name "TP53"trailing; biotype "protein_coding";\n'
         '1\tsrc\texon\t41\t50\t.\t+\t.\tgene_id "G5"; gene_name "unterminated;\n'
+        '1\tsrc\texon\t51\t60\t.\t+\t.\tgene_id "G6"; tag "a"; tag "b"; biotype "protein_coding";\n'
+        '1\tsrc\texon\t61\t70\t.\t+\t.\tgene_id "G7"; other_gene_name "X"; gene_name "OTHER"; biotype "protein_coding";\n'
+        '1\tsrc\texon\t71\t80\t.\t+\t.\tgene_id "G8"; gene_name "A"; gene_name "B"; biotype "protein_coding";\n'
     )
     multi = read_gtf(
         StringIO(tricky),
+        seqnames="1",
+        features="exon",
         gene_names="TP53",
         attribute_filters={"biotype": "protein_coding"},
     )
     assert multi["start"].tolist() == [1, 31]
 
+    # Repeated non-matching standard attributes, multi-attribute misses, and comma-target misses.
+    assert len(read_gtf(StringIO(tricky), attribute_filters={"tag": "missing"})) == 0
+    assert len(read_gtf(StringIO(tricky), attribute_filters={"tag": "a,missing"})) == 0
+    assert len(read_gtf(StringIO(tricky), attribute_filters={"gene_name": "TP53"})) == 3
+    assert len(read_gtf(StringIO(tricky), attribute_filters={"gene_name": "C"})) == 0
+    assert (
+        len(
+            read_gtf(
+                StringIO(tricky),
+                gene_names="A",
+                attribute_filters={"biotype": "lncRNA"},
+            )
+        )
+        == 0
+    )
+
+    # Verify GtfRowFilter.matches_line across seqname, feature, CRLF, and attribute misses.
     row_filter = build_row_filter(
         seqnames="1",
         features="exon",
@@ -397,12 +419,56 @@ def test_completeness_parse_gtf_and_fix_quotes_with_row_filters():
     )
     assert row_filter is not None
     lines = [line.encode("utf-8") for line in tricky.splitlines()]
-    assert [row_filter.matches_line(line) for line in lines] == [True, False, False, True, False]
+    assert [row_filter.matches_line(line) for line in lines[:5]] == [
+        True,
+        False,
+        False,
+        True,
+        False,
+    ]
+    assert row_filter.matches_line(lines[0] + b"\r") is True
+    assert row_filter.matches_line(b"2" + lines[0][1:]) is False
+    assert row_filter.matches_line(lines[0].replace(b"\texon\t", b"\tCDS\t")) is False
+    feat_only = build_row_filter(features="exon")
+    assert feat_only is not None
+    assert feat_only.matches_line(lines[0]) is True
+    assert feat_only.matches_line(lines[0].replace(b"\texon\t", b"\tCDS\t")) is False
 
-    # Gzipped BytesIO stream works through read_fixed_columns directly.
+    # Exercise _GtfReader multi-attribute, feature-only, CRLF, and fallback paths on the main thread.
+    for flt, expected_rows in (
+        (build_row_filter(features="exon"), 8),
+        (build_row_filter(seqnames="2"), 0),
+        (build_row_filter(gene_names="TP53", attribute_filters={"biotype": "protein_coding"}), 2),
+        (build_row_filter(gene_names="TP53", attribute_filters={"biotype": "missing"}), 0),
+        (build_row_filter(attribute_filters={"tag": "a,b"}), 1),
+        (build_row_filter(attribute_filters={"tag": "a,missing"}), 0),
+        (build_row_filter(attribute_filters={"tag": []}), 0),
+        (build_row_filter(attribute_filters={"gene_name": "C"}), 0),
+        (build_row_filter(attribute_filters={"missing_key": "X"}), 0),
+        (build_row_filter(gene_ids="G4"), 1),
+    ):
+        with _GtfReader(BytesIO(tricky.replace("\n", "\r\n").encode("utf-8")), row_filter=flt) as r:
+            assert r.read().count(b"\n") == expected_rows
+            assert r.rows_kept == expected_rows
+
+    # Deferred attribute filter after fix_quotes_columns handles missing (".") attributes.
+    dot_attr = (
+        "1\tsrc\tgene\t1\t10\t.\t+\t.\t.\n"
+        '1\tsrc\tgene\t11\t20\t.\t+\t.\tgene_id "G1"; gene_name ;"TP53";\n'
+    )
+    cleaned_dot = parse_gtf(
+        StringIO(dot_attr),
+        gene_names="TP53",
+        fix_quotes_columns=["attribute"],
+    )
+    assert cleaned_dot["start"].tolist() == [11]
+
+    # Gzipped BytesIO stream works through read_fixed_columns directly (both row_filter and features).
     gz_stream = BytesIO(gzip.compress(gtf.encode("utf-8")))
     fixed = read_fixed_columns(gz_stream, row_filter=build_row_filter(seqnames="2", features="CDS"))
     assert len(fixed) == 1
+    fixed_features = read_fixed_columns(StringIO(gtf), features="CDS")
+    assert len(fixed_features) == 2
     with pytest.raises(ValueError, match="not both"):
         read_fixed_columns(StringIO(gtf), features="CDS", row_filter=row_filter)
 
