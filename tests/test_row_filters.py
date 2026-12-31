@@ -440,8 +440,14 @@ def test_completeness_parse_gtf_and_fix_quotes_with_row_filters():
     assert feat_only.matches_line(lines[0].replace(b"\texon\t", b"\tCDS\t")) is False
 
     # Exercise _GtfReader multi-attribute, feature-only, CRLF, and fallback paths on the main thread.
+    tricky_with_comments = (
+        "#header\r\n"
+        + tricky.replace("\n", "\r\n")
+        + '1\tsrc\texon\t81\t90\t.\t+\t.\tgene_id "G9"; gene_name  "TP53";\r\n'
+        + '1\tsrc\texon\t91\t100\t.\t+\t.\tgene_id "G10"; gene_name "A"; gene_name "B"; gene_name  "Z";\r\n'
+    )
     for flt, expected_rows in (
-        (build_row_filter(features="exon"), 8),
+        (build_row_filter(features="exon"), 10),
         (build_row_filter(seqnames="2"), 0),
         (build_row_filter(gene_names="TP53", attribute_filters={"biotype": "protein_coding"}), 2),
         (build_row_filter(gene_names="TP53", attribute_filters={"biotype": "missing"}), 0),
@@ -449,10 +455,11 @@ def test_completeness_parse_gtf_and_fix_quotes_with_row_filters():
         (build_row_filter(attribute_filters={"tag": "a,missing"}), 0),
         (build_row_filter(attribute_filters={"tag": []}), 0),
         (build_row_filter(attribute_filters={"gene_name": "C"}), 0),
+        (build_row_filter(attribute_filters={"gene_name": "Z"}), 1),
         (build_row_filter(attribute_filters={"missing_key": "X"}), 0),
         (build_row_filter(gene_ids="G4"), 1),
     ):
-        with _GtfReader(BytesIO(tricky.replace("\n", "\r\n").encode("utf-8")), row_filter=flt) as r:
+        with _GtfReader(BytesIO(tricky_with_comments.encode("utf-8")), row_filter=flt) as r:
             assert r.read().count(b"\n") == expected_rows
             assert r.rows_kept == expected_rows
 
