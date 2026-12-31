@@ -193,10 +193,15 @@ def test_nonstandard_syntax_decoy_quotes_repeated_tags_utf8_and_crlf():
         'chr17\tsrc\texon\t61\t70\t.\t+\t.\tgene_id "G7"; note "café"; gene_name "TP53";\r\n'
         'chr17\tsrc\texon\t71\t80\t.\t+\t.\tgene_id "G8"; tag "basic"; tag "MANE_Select"; gene_name "OTHER";\r\n'
         'chr17\tsrc\texon\t81\t90\t.\t+\t.\tgene_id "G9"; gene_name "OTHER"; gene_name  "TP53";\r\n'
+        'chr17\tsrc\texon\t85\t90\t.\t+\t.\tgene_id "G9B"; note "foo gene_name "; gene_name "TP53";\r\n'
         'chrM\tsrc\tCDS\t91\t99\t.\t+\t0\tgene_id "G10"; note "5\' UTR"; gene_name "MT-CO1";\r\n'
     )
     tp53 = read_gtf(StringIO(gtf), gene_names="TP53")
-    assert tp53["gene_id"].tolist() == ["G1", "G2", "G3", "G7", "G9"]
+    assert tp53["gene_id"].tolist() == ["G1", "G2", "G3", "G7", "G9", "G9B"]
+    # Also verify decoy `note "foo gene_name "` directly through _GtfReader on the main thread.
+    decoy_line = b'chr17\tsrc\texon\t85\t90\t.\t+\t.\tgene_id "G9B"; note "foo gene_name "; gene_name "TP53";\n'
+    with _GtfReader(BytesIO(decoy_line), row_filter=build_row_filter(gene_names="TP53")) as r:
+        assert r.read() == decoy_line
 
     mane = read_gtf(StringIO(gtf), attribute_filters={"tag": "MANE_Select"})
     assert mane["gene_id"].tolist() == ["G8"]

@@ -157,7 +157,7 @@ def match_attribute_filter(attrs: bytes, flt: AttributeFilter) -> bool:
     values = flt.values
     if not values:
         return False
-    if flt.has_comma_target:
+    if flt.has_comma_target or b'"' in flt.key_bytes or b"'" in flt.key_bytes:
         return match_attribute_fallback(attrs, flt)
 
     needle = flt.needle
@@ -196,7 +196,7 @@ def match_attribute_filter(attrs: bytes, flt: AttributeFilter) -> bool:
                     return match_attribute_fallback(attrs, flt)
                 return True
             if matched_standard == 0 and attrs.find(key_bytes, val_end + 1) == -1:
-                if pos == 0 or attrs.find(key_bytes, 0, pos) == -1:
+                if (pos == 0 or attrs.find(key_bytes, 0, pos) == -1) and key_bytes not in val:
                     return False
                 return match_attribute_fallback(attrs, flt)
             matched_standard += 1
