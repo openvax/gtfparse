@@ -1,9 +1,12 @@
 from io import StringIO
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from gtfparse import attach_transcript_completeness, read_gtf, transcript_completeness
+
+from .data import data_path
 
 
 @pytest.mark.parametrize("required", [("cds",), ("start", "Start")])
@@ -322,3 +325,23 @@ def test_filtered_completeness_resolves_transcript_aliases_across_rows(
     full = read_gtf(StringIO(source), **options)
     exon = read_gtf(StringIO(source), features="exon", **options)
     pd.testing.assert_frame_equal(exon, full.iloc[:1].drop(columns="hidden"))
+
+
+def test_ensembl_exons_match_full_read_after_normalizing_feature_and_id():
+    path = Path(data_path("ensembl_grch37.head.gtf"))
+    columns = ["feature", "transcript_id", "start"]
+    full = read_gtf(path, usecols=columns, flag_incomplete_transcripts=True)
+    source = (
+        path.read_text().replace("\tstart_codon\t", "\tstart\t").replace('transcript_id "', 'tx "')
+    )
+    exons = read_gtf(
+        StringIO(source),
+        features="exon",
+        usecols=iter(columns),
+        attribute_aliases={"tx": "transcript_id"},
+        column_converters={"feature": lambda value: "start_codon" if value == "start" else value},
+        flag_incomplete_transcripts=True,
+    )
+    expected = full.loc[full.feature == "exon"].reset_index(drop=True)
+    assert expected.has_start_codon.any()
+    pd.testing.assert_frame_equal(exons, expected)
